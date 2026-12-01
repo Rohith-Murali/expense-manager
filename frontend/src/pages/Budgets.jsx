@@ -437,6 +437,15 @@ const Budgets = () => {
     copyRequiresRewrite &&
     Number(copyPreview?.proposedTotal || 0) > Number(copyPreview?.monthlyBudget || 0);
   const totalCategoryBudget = calculateTotalCategoryBudget(categoryRows);
+  const totalCategorySpent = categoryRows.reduce(
+    (total, row) => total + spentForCategory(row.category?._id || row.category),
+    0,
+  );
+  const totalCategoryRemaining = totalCategoryBudget - totalCategorySpent;
+  const totalCategoryUsedPercent =
+    totalCategoryBudget > 0
+      ? Math.min(100, Math.round((totalCategorySpent / totalCategoryBudget) * 100))
+      : 0;
   const enteredTotalBudget = Number(totalBudgetInput || 0);
   const totalBudgetBelowCategories =
     enteredTotalBudget > 0 && calculateRemainingBudget(enteredTotalBudget, categoryRows) < 0;
@@ -887,6 +896,28 @@ const Budgets = () => {
                         );
                       })}
                     </tbody>
+                    <tfoot className='border-t-2 border-gray-300 bg-gray-50 font-semibold'>
+                      <tr>
+                        <td className='px-6 py-4 text-gray-900'>Total</td>
+                        <td className='px-6 py-4 text-right text-indigo-700'>
+                          ₹{totalCategoryBudget.toLocaleString()}
+                        </td>
+                        <td className='px-6 py-4 text-right text-gray-700'>
+                          ₹{totalCategorySpent.toLocaleString()}
+                        </td>
+                        <td
+                          className={`px-6 py-4 text-right ${
+                            totalCategoryRemaining < 0 ? 'text-red-600' : 'text-green-600'
+                          }`}
+                        >
+                          ₹{totalCategoryRemaining.toLocaleString()}
+                        </td>
+                        <td className='px-6 py-4 text-right text-gray-600'>
+                          {totalCategoryUsedPercent}%
+                        </td>
+                        <td className='px-6 py-4 text-right text-gray-400'>—</td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>

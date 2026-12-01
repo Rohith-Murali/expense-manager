@@ -1290,6 +1290,8 @@ const Repayments = () => {
         <Modal
           isOpen={Boolean(editingRepaymentId && editForm)}
           title='Edit shared payment'
+          panelClassName='max-h-[calc(100dvh-2rem)] max-w-2xl flex flex-col'
+          bodyClassName='min-h-0 flex-1 overflow-y-auto'
           confirmLabel='Save changes'
           confirmClassName='btn btn-primary disabled:cursor-not-allowed disabled:opacity-50'
           confirmDisabled={saving}

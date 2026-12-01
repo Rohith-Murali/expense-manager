@@ -56,12 +56,16 @@ const Dashboard = () => {
     expense: { total: 0, count: 0 },
     transferOut: { total: 0, count: 0 },
     transferIn: { total: 0, count: 0 },
+    creditCardExpenses: 0,
+    repaymentReceived: 0,
   });
   const [allTimeStats, setAllTimeStats] = useState({
     income: { total: 0, count: 0 },
     expense: { total: 0, count: 0 },
     transferOut: { total: 0, count: 0 },
     transferIn: { total: 0, count: 0 },
+    creditCardExpenses: 0,
+    repaymentReceived: 0,
   });
   const [currentBalance, setCurrentBalance] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -397,8 +401,8 @@ const Dashboard = () => {
               </button>
             </div>
           </div>
-          <div className='grid grid-cols-1 divide-y divide-indigo-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0'>
-            <div className='p-5 sm:p-6'>
+          <div className='grid grid-cols-1 gap-px bg-indigo-100 sm:grid-cols-2 xl:grid-cols-5'>
+            <div className='bg-white p-5 sm:p-6'>
               <span className='text-xs font-semibold uppercase tracking-wide text-gray-500'>
                 {account?.type === 'CREDIT_CARD' ? 'Outstanding' : 'Current Balance'}
               </span>
@@ -413,7 +417,7 @@ const Dashboard = () => {
               </p>
               <p className='mt-1 text-xs text-gray-400'>Current account balance in ₹</p>
             </div>
-            <div className='p-5 sm:p-6'>
+            <div className='bg-white p-5 sm:p-6'>
               <span className='text-xs font-semibold uppercase tracking-wide text-gray-500'>
                 Income
               </span>
@@ -422,7 +426,7 @@ const Dashboard = () => {
               </p>
               <p className='mt-1 text-xs text-gray-400'>Selected period</p>
             </div>
-            <div className='p-5 sm:p-6'>
+            <div className='bg-white p-5 sm:p-6'>
               <span className='text-xs font-semibold uppercase tracking-wide text-gray-500'>
                 Expenses
               </span>
@@ -431,9 +435,27 @@ const Dashboard = () => {
               </p>
               <p className='mt-1 text-xs text-gray-400'>Selected period</p>
             </div>
+            <div className='bg-white p-5 sm:p-6'>
+              <span className='text-xs font-semibold uppercase tracking-wide text-gray-500'>
+                Repayments received
+              </span>
+              <p className='mt-2 text-2xl font-bold tracking-tight text-sky-700 sm:text-3xl'>
+                {loading ? '—' : formatRupees(stats.repaymentReceived)}
+              </p>
+              <p className='mt-1 text-xs text-gray-400'>Selected period</p>
+            </div>
+            <div className='bg-white p-5 sm:p-6'>
+              <span className='text-xs font-semibold uppercase tracking-wide text-gray-500'>
+                Credit card expenses
+              </span>
+              <p className='mt-2 text-2xl font-bold tracking-tight text-rose-700 sm:text-3xl'>
+                {loading ? '—' : formatRupees(stats.creditCardExpenses)}
+              </p>
+              <p className='mt-1 text-xs text-gray-400'>Included in expenses · selected period</p>
+            </div>
           </div>
           {showSummaryDetails && (
-            <div className='grid grid-cols-2 gap-3 border-t border-indigo-100 px-5 py-4 text-sm sm:grid-cols-4 sm:px-6'>
+            <div className='grid grid-cols-2 gap-3 border-t border-indigo-100 px-5 py-4 text-sm sm:grid-cols-3 xl:grid-cols-6 sm:px-6'>
               <div>
                 <p className='text-xs text-gray-500'>Opening balance</p>
                 <p className='mt-1 font-semibold text-gray-700'>
@@ -456,6 +478,18 @@ const Dashboard = () => {
                 <p className='text-xs text-gray-500'>Transfers out</p>
                 <p className='mt-1 font-semibold text-gray-700'>
                   {formatRupees(allTimeStats.transferOut?.total)}
+                </p>
+              </div>
+              <div>
+                <p className='text-xs text-gray-500'>All-time repayments received</p>
+                <p className='mt-1 font-semibold text-gray-700'>
+                  {formatRupees(allTimeStats.repaymentReceived)}
+                </p>
+              </div>
+              <div>
+                <p className='text-xs text-gray-500'>All-time credit card expenses</p>
+                <p className='mt-1 font-semibold text-gray-700'>
+                  {formatRupees(allTimeStats.creditCardExpenses)}
                 </p>
               </div>
             </div>

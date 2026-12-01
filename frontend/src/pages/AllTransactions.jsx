@@ -21,7 +21,91 @@ import { logger } from '../utils/logger';
 import * as transactionService from '../services/transactionService';
 import { getUserFriendlyMessage } from '../utils/errorHandler';
 import { filterAndSortTransactions } from '../utils/transactionList';
-import { downloadTransactionsCsv, getTransactionExportRows } from '../utils/csv';
+import { downloadCsvContent, getTransactionExportRows, transactionsToCsv } from '../utils/csv';
+
+const getExportFilename = (extension) =>
+  `expense-manager-${new Date().toISOString().slice(0, 10)}.${extension}`;
+
+const buildTransactionsPdf = (transactions) => {
+  const doc = new jsPDF({ orientation: 'landscape' });
+  const rows = getTransactionExportRows(transactions);
+  const exportedAt = new Date().toLocaleString();
+  const totalAmount = rows.reduce((total, row) => total + row.amount, 0);
+  const previewRows = rows.map((row) => ({
+    date: row.date ? new Date(row.date).toLocaleDateString() : '',
+    type: row.type,
+    amount: row.amount.toFixed(2),
+    category: row.category,
+    subcategory: row.subcategory,
+    paymentType: row.paymentType,
+    description: row.description,
+    notes: row.notes,
+  }));
+  doc.setFontSize(18);
+  doc.text('All Transactions', 14, 16);
+  doc.setFontSize(10);
+  doc.text(
+    `${rows.length} transaction${rows.length === 1 ? '' : 's'} | Exported ${exportedAt}`,
+    14,
+    23,
+  );
+  autoTable(doc, {
+    startY: 29,
+    head: [
+      [
+        'Date',
+        'Type',
+        'Amount',
+        'Category',
+        'Subcategory',
+        'Payment method',
+        'Description',
+        'Notes',
+      ],
+    ],
+    body: previewRows.map((row) => [
+      row.date,
+      row.type,
+      row.amount,
+      row.category,
+      row.subcategory,
+      row.paymentType,
+      row.description,
+      row.notes,
+    ]),
+    foot: [['Total', '', totalAmount.toFixed(2), '', '', '', '', '']],
+    showFoot: 'lastPage',
+    styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak' },
+    headStyles: { fillColor: [79, 70, 229] },
+    footStyles: { fillColor: [238, 242, 255], textColor: [31, 41, 55], fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 23 },
+      1: { cellWidth: 20 },
+      2: { cellWidth: 22, halign: 'right' },
+      3: { cellWidth: 28 },
+      4: { cellWidth: 28 },
+      5: { cellWidth: 28 },
+      6: { cellWidth: 48 },
+      7: { cellWidth: 'auto' },
+    },
+    didDrawPage: () => {
+      const pageCount = doc.getNumberOfPages();
+      doc.setFontSize(8);
+      doc.text(
+        `Page ${pageCount}`,
+        doc.internal.pageSize.getWidth() - 14,
+        doc.internal.pageSize.getHeight() - 7,
+        { align: 'right' },
+      );
+    },
+  });
+  return {
+    blob: doc.output('blob'),
+    exportedAt,
+    previewRows,
+    totalAmount: totalAmount.toFixed(2),
+  };
+};
 
 const AllTransactions = () => {
   const navigate = useNavigate();
@@ -42,6 +126,7 @@ const AllTransactions = () => {
   });
   const [loading, setLoading] = useState(true);
   const [exportError, setExportError] = useState('');
+  const [exportPreview, setExportPreview] = useState(null);
   const [selectedTransactionIds, setSelectedTransactionIds] = useState([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -155,84 +240,47 @@ const AllTransactions = () => {
     setShowDeleteModal(false);
   };
 
-  const handleCsvExport = () => {
+  const handlePdfPreview = () => {
     try {
       setExportError('');
-      downloadTransactionsCsv(
-        filteredTransactions,
-        `transactions-${accountId}-${new Date().toISOString().slice(0, 10)}.csv`,
-      );
+      setExportPreview({
+        type: 'pdf',
+        ...buildTransactionsPdf(filteredTransactions),
+        filename: getExportFilename('pdf'),
+        csvContent: transactionsToCsv(filteredTransactions),
+        csvFilename: getExportFilename('csv'),
+      });
     } catch (error) {
-      logger.error('Error exporting filtered transactions as CSV:', error);
-      setExportError('Could not export transactions as CSV.');
+      logger.error('Error previewing filtered transactions as PDF:', error);
+      setExportError('Could not preview transactions as PDF.');
     }
   };
 
-  const handlePdfExport = () => {
+  const closeExportPreview = () => {
+    setExportPreview(null);
+  };
+
+  const downloadExportFile = (format) => {
     try {
       setExportError('');
-      const doc = new jsPDF({ orientation: 'landscape' });
-      const rows = getTransactionExportRows(filteredTransactions);
-      const filename = `transactions-${accountId}-${new Date().toISOString().slice(0, 10)}.pdf`;
-      doc.setFontSize(18);
-      doc.text('All Transactions', 14, 16);
-      doc.setFontSize(10);
-      doc.text(
-        `${rows.length} transaction${rows.length === 1 ? '' : 's'} | Exported ${new Date().toLocaleString()}`,
-        14,
-        23,
-      );
-      autoTable(doc, {
-        startY: 29,
-        head: [
-          [
-            'Date',
-            'Type',
-            'Amount',
-            'Category',
-            'Subcategory',
-            'Payment method',
-            'Description',
-            'Notes',
-          ],
-        ],
-        body: rows.map((row) => [
-          row.date ? new Date(row.date).toLocaleDateString() : '',
-          row.type,
-          row.amount.toFixed(2),
-          row.category,
-          row.subcategory,
-          row.paymentType,
-          row.description,
-          row.notes,
-        ]),
-        styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak' },
-        headStyles: { fillColor: [79, 70, 229] },
-        columnStyles: {
-          0: { cellWidth: 23 },
-          1: { cellWidth: 20 },
-          2: { cellWidth: 22, halign: 'right' },
-          3: { cellWidth: 28 },
-          4: { cellWidth: 28 },
-          5: { cellWidth: 28 },
-          6: { cellWidth: 48 },
-          7: { cellWidth: 'auto' },
-        },
-        didDrawPage: () => {
-          const pageCount = doc.getNumberOfPages();
-          doc.setFontSize(8);
-          doc.text(
-            `Page ${pageCount}`,
-            doc.internal.pageSize.getWidth() - 14,
-            doc.internal.pageSize.getHeight() - 7,
-            { align: 'right' },
-          );
-        },
-      });
-      doc.save(filename);
+      if (format === 'csv') {
+        downloadCsvContent(exportPreview.csvContent, exportPreview.csvFilename);
+      } else {
+        const url = URL.createObjectURL(exportPreview.blob);
+        try {
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = exportPreview.filename;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        } finally {
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+      }
     } catch (error) {
-      logger.error('Error exporting filtered transactions as PDF:', error);
-      setExportError('Could not export transactions as PDF.');
+      logger.error(`Error downloading transaction ${format} export:`, error);
+      setExportError(`Could not download the ${format.toUpperCase()} export.`);
     }
   };
 
@@ -286,21 +334,12 @@ const AllTransactions = () => {
           </button>
           <button
             className='inline-flex items-center gap-2 bg-white border px-3 py-2 rounded hover:shadow disabled:opacity-50'
-            onClick={handleCsvExport}
+            onClick={handlePdfPreview}
             disabled={loading || filteredTransactions.length === 0}
-            title='Export the currently displayed transactions as CSV'
-          >
-            <FileSpreadsheet size={18} />
-            Export CSV
-          </button>
-          <button
-            className='inline-flex items-center gap-2 bg-white border px-3 py-2 rounded hover:shadow disabled:opacity-50'
-            onClick={handlePdfExport}
-            disabled={loading || filteredTransactions.length === 0}
-            title='Export the currently displayed transactions as PDF'
+            title='Preview the currently displayed transactions as PDF'
           >
             <FileDown size={18} />
-            Export PDF
+            Preview PDF
           </button>
         </div>
       </div>
@@ -413,6 +452,93 @@ const AllTransactions = () => {
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={confirmDeleteSelected}
       />
+      {exportPreview && (
+        <div
+          className='fixed inset-0 z-[1100] flex items-center justify-center bg-black/50 p-4'
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeExportPreview();
+          }}
+        >
+          <section
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby='transaction-export-preview-title'
+            className='flex h-[85vh] max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col rounded-xl bg-white p-5 text-gray-900 shadow-xl'
+          >
+            <header className='mb-4 flex items-center justify-between gap-4'>
+              <h2 id='transaction-export-preview-title' className='text-lg font-semibold'>
+                {exportPreview.type.toUpperCase()} Preview
+              </h2>
+              <button
+                type='button'
+                className='rounded-lg p-2 text-gray-500 hover:bg-gray-100'
+                onClick={closeExportPreview}
+                aria-label='Close export preview'
+              >
+                <X size={20} />
+              </button>
+            </header>
+            <div className='min-h-0 flex-1 overflow-auto rounded-lg bg-gray-100 p-4 sm:p-6'>
+              <article className='mx-auto min-w-[900px] max-w-5xl bg-white p-8 text-gray-900 shadow-sm'>
+                <h3 className='text-xl font-semibold'>All Transactions</h3>
+                <p className='mb-6 mt-1 text-sm text-gray-600'>
+                  {exportPreview.previewRows.length} transaction{exportPreview.previewRows.length === 1 ? '' : 's'} | Exported {exportPreview.exportedAt}
+                </p>
+                <table className='w-full table-fixed border-collapse text-xs'>
+                  <thead>
+                    <tr className='bg-indigo-600 text-left text-white'>
+                      {['Date', 'Type', 'Amount', 'Category', 'Subcategory', 'Payment method', 'Description', 'Notes'].map((heading) => (
+                        <th key={heading} className='border border-gray-200 px-2 py-2 font-semibold'>
+                          {heading}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exportPreview.previewRows.map((row, index) => (
+                      <tr key={`${row.date}-${index}`} className={index % 2 ? 'bg-gray-50' : 'bg-white'}>
+                        {[row.date, row.type, row.amount, row.category, row.subcategory, row.paymentType, row.description, row.notes].map((cell, cellIndex) => (
+                          <td key={cellIndex} className='break-words border border-gray-200 px-2 py-2'>
+                            {cellIndex === 2 ? <span className='block text-right'>{cell}</span> : cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className='bg-indigo-50 font-semibold'>
+                      <td className='border border-gray-200 px-2 py-2'>Total</td>
+                      <td className='border border-gray-200 px-2 py-2' />
+                      <td className='border border-gray-200 px-2 py-2 text-right'>{exportPreview.totalAmount}</td>
+                      {Array.from({ length: 5 }, (_, index) => (
+                        <td key={index} className='border border-gray-200 px-2 py-2' />
+                      ))}
+                    </tr>
+                  </tfoot>
+                </table>
+              </article>
+            </div>
+            {exportError && (
+              <p className='mt-3 text-sm text-red-700' role='alert'>
+                {exportError}
+              </p>
+            )}
+            <footer className='mt-4 flex justify-end gap-3'>
+              <button type='button' className='btn btn-outline' onClick={closeExportPreview}>
+                Close
+              </button>
+              <button type='button' className='btn btn-outline' onClick={() => downloadExportFile('csv')}>
+                <FileSpreadsheet size={17} className='mr-2 inline' />
+                Download CSV
+              </button>
+              <button type='button' className='btn btn-primary' onClick={() => downloadExportFile('pdf')}>
+                <FileDown size={17} className='mr-2 inline' />
+                Download PDF
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
     </div>
     </Layout>
   );

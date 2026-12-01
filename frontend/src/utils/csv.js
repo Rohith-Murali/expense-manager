@@ -1,4 +1,5 @@
 export function parseCsv(text) {
+  text = text.replace(/^\uFEFF/, '');
   const records = [];
   let record = [];
   let field = '';
@@ -46,7 +47,21 @@ export function parseCsv(text) {
   if (new Set(headers).size !== headers.length) throw new Error('CSV column names must be unique.');
   if (headers.length > 100) throw new Error('CSV files can contain at most 100 columns.');
 
-  const rows = records.slice(1).map((values, index) => {
+  const dateColumn = headers.indexOf('date');
+  const typeColumn = headers.indexOf('type');
+  const dataRecords = records.slice(1).filter(
+    (values) =>
+      !(
+        dateColumn >= 0 &&
+        typeColumn >= 0 &&
+        values.length === headers.length &&
+        !values[dateColumn].trim() &&
+        values[typeColumn].trim().toLowerCase() === 'total'
+      ),
+  );
+  if (!dataRecords.length) throw new Error('CSV must include a header and at least one data row.');
+
+  const rows = dataRecords.map((values, index) => {
     if (values.length !== headers.length) {
       throw new Error(`CSV row ${index + 2} has ${values.length} values; expected ${headers.length}.`);
     }
@@ -142,14 +157,25 @@ export function transactionsToCsv(transactions) {
     'transferId',
     'transactionId',
   ];
+  const totalAmount = rows.reduce((total, row) => total + row.amount, 0);
+  const totalRow = headers.map((header) => {
+    if (header === 'type') return 'Total';
+    if (header === 'amount') return totalAmount.toFixed(2);
+    return '';
+  });
   return `\uFEFF${[
     headers.map(escapeCsvCell).join(','),
     ...rows.map((row) => headers.map((header) => escapeCsvCell(row[header])).join(',')),
+    totalRow.map(escapeCsvCell).join(','),
   ].join('\r\n')}`;
 }
 
 export function downloadTransactionsCsv(transactions, filename) {
-  const blob = new Blob([transactionsToCsv(transactions)], {
+  downloadCsvContent(transactionsToCsv(transactions), filename);
+}
+
+export function downloadCsvContent(content, filename) {
+  const blob = new Blob([content], {
     type: 'text/csv;charset=utf-8',
   });
   const url = URL.createObjectURL(blob);

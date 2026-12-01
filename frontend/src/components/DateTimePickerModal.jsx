@@ -234,25 +234,25 @@ const DateTimePickerModal = ({ initialValue, onApply, onClose }) => {
                 }
               }}
             />
-            {stage === 'hour' ? (
-              <div className='mt-3 flex justify-center gap-2'>
-                {['AM', 'PM'].map((value) => (
-                  <button
-                    key={value}
-                    type='button'
-                    aria-pressed={meridiem === value}
-                    onClick={() => setMeridiem(value)}
-                    className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                      meridiem === value
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-700 dark:text-gray-200 dark:hover:bg-slate-600'
-                    }`}
-                  >
-                    {value}
-                  </button>
-                ))}
-              </div>
-            ) : (
+            <div className='mt-3 flex items-center justify-center gap-2'>
+              <span className='mr-1 text-sm text-gray-500 dark:text-gray-400'>AM/PM</span>
+              {['AM', 'PM'].map((value) => (
+                <button
+                  key={value}
+                  type='button'
+                  aria-pressed={meridiem === value}
+                  onClick={() => setMeridiem(value)}
+                  className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                    meridiem === value
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-700 dark:text-gray-200 dark:hover:bg-slate-600'
+                  }`}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+            {stage === 'minute' && (
               <button type='button' onClick={() => setStage('hour')} className='mx-auto mt-3 block text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-300'>
                 Change hour
               </button>

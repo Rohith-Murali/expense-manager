@@ -33,6 +33,7 @@ const AllTransactions = () => {
   const [filters, setFilters] = useState({
     type: '',
     categoryId: '',
+    subcategoryId: '',
     paymentTypeId: '',
     startDate: '',
     endDate: '',
@@ -90,6 +91,7 @@ const AllTransactions = () => {
     setFilters({
       type: '',
       categoryId: '',
+      subcategoryId: '',
       paymentTypeId: '',
       startDate: '',
       endDate: '',

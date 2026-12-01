@@ -49,6 +49,7 @@ export const filterAndSortTransactions = ({
     if (!matchesMode(transaction, mode) || !matchesType(transaction, filters.type)) return false;
 
     if (filters.categoryId && getId(transaction.categoryId) !== filters.categoryId) return false;
+    if (filters.subcategoryId && getId(transaction.subcategoryId) !== filters.subcategoryId) return false;
     if (filters.paymentTypeId) {
       const paymentTypeId = transaction.creditCardAccountId
         ? `credit-card:${getId(transaction.creditCardAccountId)}`

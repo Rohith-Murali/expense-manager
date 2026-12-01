@@ -56,7 +56,7 @@ export function parseCsv(text) {
         typeColumn >= 0 &&
         values.length === headers.length &&
         !values[dateColumn].trim() &&
-        values[typeColumn].trim().toLowerCase() === 'total'
+        /^(?:total(?:\s|$)|net\s+amount$)/i.test(values[typeColumn].trim())
       ),
   );
   if (!dataRecords.length) throw new Error('CSV must include a header and at least one data row.');
@@ -132,6 +132,18 @@ export function getTransactionExportRows(transactions) {
   }));
 }
 
+export function getTransactionExportTotals(rows) {
+  const totals = rows.reduce(
+    (result, row) => {
+      if (row.type === 'income') result.income += row.amount;
+      if (row.type === 'expense') result.expense += row.amount;
+      return result;
+    },
+    { income: 0, expense: 0 },
+  );
+  return { ...totals, net: totals.income - totals.expense };
+}
+
 function escapeCsvCell(value) {
   let text = String(value ?? '');
   if (typeof value === 'string' && /^[\s\uFEFF\u200B]*[=+\-@]/.test(value)) {
@@ -157,16 +169,18 @@ export function transactionsToCsv(transactions) {
     'transferId',
     'transactionId',
   ];
-  const totalAmount = rows.reduce((total, row) => total + row.amount, 0);
-  const totalRow = headers.map((header) => {
-    if (header === 'type') return 'Total';
-    if (header === 'amount') return totalAmount.toFixed(2);
-    return '';
-  });
+  const totals = getTransactionExportTotals(rows);
+  const footerRows = [
+    { type: 'Total income', amount: totals.income.toFixed(2) },
+    { type: 'Total expense', amount: totals.expense.toFixed(2) },
+    { type: 'Net amount', amount: totals.net.toFixed(2) },
+  ].map((summary) =>
+    headers.map((header) => escapeCsvCell(summary[header] ?? '')).join(','),
+  );
   return `\uFEFF${[
     headers.map(escapeCsvCell).join(','),
     ...rows.map((row) => headers.map((header) => escapeCsvCell(row[header])).join(',')),
-    totalRow.map(escapeCsvCell).join(','),
+    ...footerRows,
   ].join('\r\n')}`;
 }
 

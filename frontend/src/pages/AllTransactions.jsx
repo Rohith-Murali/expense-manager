@@ -21,7 +21,12 @@ import { logger } from '../utils/logger';
 import * as transactionService from '../services/transactionService';
 import { getUserFriendlyMessage } from '../utils/errorHandler';
 import { filterAndSortTransactions } from '../utils/transactionList';
-import { downloadCsvContent, getTransactionExportRows, transactionsToCsv } from '../utils/csv';
+import {
+  downloadCsvContent,
+  getTransactionExportRows,
+  getTransactionExportTotals,
+  transactionsToCsv,
+} from '../utils/csv';
 
 const getExportFilename = (extension) =>
   `expense-manager-${new Date().toISOString().slice(0, 10)}.${extension}`;
@@ -30,7 +35,12 @@ const buildTransactionsPdf = (transactions) => {
   const doc = new jsPDF({ orientation: 'landscape' });
   const rows = getTransactionExportRows(transactions);
   const exportedAt = new Date().toLocaleString();
-  const totalAmount = rows.reduce((total, row) => total + row.amount, 0);
+  const totals = getTransactionExportTotals(rows);
+  const formattedTotals = {
+    income: totals.income.toFixed(2),
+    expense: totals.expense.toFixed(2),
+    net: totals.net.toFixed(2),
+  };
   const previewRows = rows.map((row) => ({
     date: row.date ? new Date(row.date).toLocaleDateString() : '',
     type: row.type,
@@ -73,7 +83,11 @@ const buildTransactionsPdf = (transactions) => {
       row.description,
       row.notes,
     ]),
-    foot: [['Total', '', totalAmount.toFixed(2), '', '', '', '', '']],
+    foot: [
+      ['Total income', '', formattedTotals.income, '', '', '', '', ''],
+      ['Total expense', '', formattedTotals.expense, '', '', '', '', ''],
+      ['Net amount', '', formattedTotals.net, '', '', '', '', ''],
+    ],
     showFoot: 'lastPage',
     styles: { fontSize: 7, cellPadding: 2, overflow: 'linebreak' },
     headStyles: { fillColor: [79, 70, 229] },
@@ -103,7 +117,7 @@ const buildTransactionsPdf = (transactions) => {
     blob: doc.output('blob'),
     exportedAt,
     previewRows,
-    totalAmount: totalAmount.toFixed(2),
+    totals: formattedTotals,
   };
 };
 
@@ -454,7 +468,7 @@ const AllTransactions = () => {
       />
       {exportPreview && (
         <div
-          className='fixed inset-0 z-[1100] flex items-center justify-center bg-black/50 p-4'
+          className='fixed inset-0 z-[1100] flex items-center justify-center bg-black/50 p-2 sm:p-4'
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeExportPreview();
           }}
@@ -463,9 +477,9 @@ const AllTransactions = () => {
             role='dialog'
             aria-modal='true'
             aria-labelledby='transaction-export-preview-title'
-            className='flex h-[85vh] max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col rounded-xl bg-white p-5 text-gray-900 shadow-xl'
+            className='flex h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col rounded-lg bg-white p-3 text-gray-900 shadow-xl sm:h-[85vh] sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl sm:p-5'
           >
-            <header className='mb-4 flex items-center justify-between gap-4'>
+            <header className='mb-3 flex items-center justify-between gap-3 sm:mb-4 sm:gap-4'>
               <h2 id='transaction-export-preview-title' className='text-lg font-semibold'>
                 {exportPreview.type.toUpperCase()} Preview
               </h2>
@@ -478,44 +492,141 @@ const AllTransactions = () => {
                 <X size={20} />
               </button>
             </header>
-            <div className='min-h-0 flex-1 overflow-auto rounded-lg bg-gray-100 p-4 sm:p-6'>
-              <article className='mx-auto min-w-[900px] max-w-5xl bg-white p-8 text-gray-900 shadow-sm'>
+            <div className='min-h-0 flex-1 overflow-auto rounded-lg bg-gray-100 p-2 sm:p-4 lg:p-6'>
+              <article className='mx-auto w-full min-w-0 max-w-5xl bg-white p-3 text-gray-900 shadow-sm sm:p-6 lg:p-8'>
                 <h3 className='text-xl font-semibold'>All Transactions</h3>
-                <p className='mb-6 mt-1 text-sm text-gray-600'>
+                <p className='mb-4 mt-1 text-xs text-gray-600 sm:mb-6 sm:text-sm'>
                   {exportPreview.previewRows.length} transaction{exportPreview.previewRows.length === 1 ? '' : 's'} | Exported {exportPreview.exportedAt}
                 </p>
-                <table className='w-full table-fixed border-collapse text-xs'>
-                  <thead>
-                    <tr className='bg-indigo-600 text-left text-white'>
-                      {['Date', 'Type', 'Amount', 'Category', 'Subcategory', 'Payment method', 'Description', 'Notes'].map((heading) => (
-                        <th key={heading} className='border border-gray-200 px-2 py-2 font-semibold'>
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {exportPreview.previewRows.map((row, index) => (
-                      <tr key={`${row.date}-${index}`} className={index % 2 ? 'bg-gray-50' : 'bg-white'}>
-                        {[row.date, row.type, row.amount, row.category, row.subcategory, row.paymentType, row.description, row.notes].map((cell, cellIndex) => (
-                          <td key={cellIndex} className='break-words border border-gray-200 px-2 py-2'>
-                            {cellIndex === 2 ? <span className='block text-right'>{cell}</span> : cell}
-                          </td>
+                <div className='space-y-3 lg:hidden'>
+                  {exportPreview.previewRows.map((row, index) => {
+                    const details = [
+                      ['Category', row.category],
+                      ['Subcategory', row.subcategory],
+                      ['Payment method', row.paymentType],
+                      ['Notes', row.notes],
+                    ].filter(([, value]) => value);
+
+                    return (
+                      <div
+                        key={`${row.date}-${index}`}
+                        className='rounded-lg border border-gray-200 bg-white p-3'
+                      >
+                        <div className='flex items-start justify-between gap-3'>
+                          <div className='min-w-0'>
+                            <p className='break-words text-sm font-semibold text-gray-900'>
+                              {row.description || row.category || 'Transaction'}
+                            </p>
+                            <p className='mt-1 text-xs capitalize text-gray-500'>
+                              {row.date} · {row.type}
+                            </p>
+                          </div>
+                          <span className='shrink-0 text-sm font-semibold text-gray-900'>
+                            {row.amount}
+                          </span>
+                        </div>
+                        {details.length > 0 && (
+                          <dl className='mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-100 pt-3'>
+                            {details.map(([label, value]) => (
+                              <div key={label} className='min-w-0'>
+                                <dt className='text-[10px] font-semibold uppercase tracking-wide text-gray-400'>
+                                  {label}
+                                </dt>
+                                <dd className='mt-0.5 break-words text-xs text-gray-700'>
+                                  {value}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className='mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:hidden'>
+                  {[
+                    ['Total income', exportPreview.totals.income],
+                    ['Total expense', exportPreview.totals.expense],
+                    ['Net amount', exportPreview.totals.net],
+                  ].map(([label, amount]) => (
+                    <div key={label} className='rounded-lg border border-indigo-100 bg-indigo-50 p-3'>
+                      <p className='text-xs font-medium text-gray-600'>{label}</p>
+                      <p className='mt-1 text-sm font-semibold text-gray-900'>{amount}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className='hidden overflow-x-auto lg:block'>
+                  <table className='w-full min-w-[900px] table-fixed border-collapse text-xs'>
+                    <thead>
+                      <tr className='bg-indigo-600 text-left text-white'>
+                        {[
+                          'Date',
+                          'Type',
+                          'Amount',
+                          'Category',
+                          'Subcategory',
+                          'Payment method',
+                          'Description',
+                          'Notes',
+                        ].map((heading) => (
+                          <th
+                            key={heading}
+                            className='border border-gray-200 px-2 py-2 font-semibold'
+                          >
+                            {heading}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className='bg-indigo-50 font-semibold'>
-                      <td className='border border-gray-200 px-2 py-2'>Total</td>
-                      <td className='border border-gray-200 px-2 py-2' />
-                      <td className='border border-gray-200 px-2 py-2 text-right'>{exportPreview.totalAmount}</td>
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <td key={index} className='border border-gray-200 px-2 py-2' />
+                    </thead>
+                    <tbody>
+                      {exportPreview.previewRows.map((row, index) => (
+                        <tr
+                          key={`${row.date}-${index}`}
+                          className={index % 2 ? 'bg-gray-50' : 'bg-white'}
+                        >
+                          {[
+                            row.date,
+                            row.type,
+                            row.amount,
+                            row.category,
+                            row.subcategory,
+                            row.paymentType,
+                            row.description,
+                            row.notes,
+                          ].map((cell, cellIndex) => (
+                            <td
+                              key={cellIndex}
+                              className='break-words border border-gray-200 px-2 py-2'
+                            >
+                              {cellIndex === 2 ? (
+                                <span className='block text-right'>{cell}</span>
+                              ) : (
+                                cell
+                              )}
+                            </td>
+                          ))}
+                        </tr>
                       ))}
-                    </tr>
-                  </tfoot>
-                </table>
+                    </tbody>
+                    <tfoot>
+                      {[
+                        ['Total income', exportPreview.totals.income],
+                        ['Total expense', exportPreview.totals.expense],
+                        ['Net amount', exportPreview.totals.net],
+                      ].map(([label, amount]) => (
+                        <tr key={label} className='bg-indigo-50 font-semibold'>
+                          <td colSpan={2} className='border border-gray-200 px-2 py-2'>
+                            {label}
+                          </td>
+                          <td className='border border-gray-200 px-2 py-2 text-right'>
+                            {amount}
+                          </td>
+                          <td colSpan={5} className='border border-gray-200 px-2 py-2' />
+                        </tr>
+                      ))}
+                    </tfoot>
+                  </table>
+                </div>
               </article>
             </div>
             {exportError && (
@@ -523,15 +634,27 @@ const AllTransactions = () => {
                 {exportError}
               </p>
             )}
-            <footer className='mt-4 flex justify-end gap-3'>
-              <button type='button' className='btn btn-outline' onClick={closeExportPreview}>
+            <footer className='mt-3 flex flex-col-reverse gap-2 sm:mt-4 sm:flex-row sm:justify-end sm:gap-3'>
+              <button
+                type='button'
+                className='btn btn-outline w-full sm:w-auto'
+                onClick={closeExportPreview}
+              >
                 Close
               </button>
-              <button type='button' className='btn btn-outline' onClick={() => downloadExportFile('csv')}>
+              <button
+                type='button'
+                className='btn btn-outline w-full sm:w-auto'
+                onClick={() => downloadExportFile('csv')}
+              >
                 <FileSpreadsheet size={17} className='mr-2 inline' />
                 Download CSV
               </button>
-              <button type='button' className='btn btn-primary' onClick={() => downloadExportFile('pdf')}>
+              <button
+                type='button'
+                className='btn btn-primary w-full sm:w-auto'
+                onClick={() => downloadExportFile('pdf')}
+              >
                 <FileDown size={17} className='mr-2 inline' />
                 Download PDF
               </button>

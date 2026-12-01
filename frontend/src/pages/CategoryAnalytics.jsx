@@ -445,6 +445,41 @@ export default function CategoryAnalytics() {
       ? all
       : all.filter((category) => category.categoryType === filterType);
   }, [filterType, overview]);
+  const categoryTotals = useMemo(() => {
+    const totals = categories.reduce(
+      (result, category) => ({
+        actual: result.actual + Number(category.total || 0),
+        previous: result.previous + Number(category.previousTotal || 0),
+      }),
+      { actual: 0, previous: 0 },
+    );
+    const budgetedExpenses = categories.filter(
+      (category) =>
+        category.categoryType === 'expense' &&
+        category.budgetAmount !== null &&
+        category.budgetAmount !== undefined,
+    );
+    const budget = budgetedExpenses.reduce(
+      (total, category) => total + Number(category.budgetAmount || 0),
+      0,
+    );
+    const budgetSpent = budgetedExpenses.reduce(
+      (total, category) => total + Number(category.total || 0),
+      0,
+    );
+    const changeAmount = totals.actual - totals.previous;
+
+    return {
+      ...totals,
+      changeAmount,
+      changePercent: totals.previous > 0 ? (changeAmount / totals.previous) * 100 : null,
+      budget,
+      budgetSpent,
+      budgetRemaining: budget - budgetSpent,
+      budgetPercentUsed: budget > 0 ? Math.round((budgetSpent / budget) * 100) : 0,
+      hasBudget: budgetedExpenses.length > 0,
+    };
+  }, [categories]);
   const trendPoints = useMemo(
     () => buildTrendPoints(overview?.trends || [], periodDate, periodType),
     [overview, periodDate, periodType],
@@ -1081,6 +1116,81 @@ export default function CategoryAnalytics() {
                         );
                       })}
                     </tbody>
+                    <tfoot className='border-t-2 border-gray-200 bg-gray-50'>
+                      <tr>
+                        <th scope='row' className='px-5 py-4 text-sm font-semibold text-gray-900'>
+                          Total
+                        </th>
+                        <td className='whitespace-nowrap px-5 py-4 font-semibold text-gray-900'>
+                          {formatMoney(categoryTotals.actual, currency)}
+                        </td>
+                        <td className='whitespace-nowrap px-5 py-4 text-sm font-medium text-gray-700'>
+                          {formatMoney(categoryTotals.previous, currency)}
+                        </td>
+                        <td className='whitespace-nowrap px-5 py-4'>
+                          <span className='inline-flex rounded-full bg-gray-100 px-2 py-1 text-xs font-semibold text-gray-700'>
+                            {categoryTotals.changePercent === null
+                              ? categoryTotals.actual > 0
+                                ? 'New'
+                                : '—'
+                              : `${categoryTotals.changeAmount > 0 ? '+' : ''}${categoryTotals.changePercent.toFixed(1)}%`}
+                          </span>
+                        </td>
+                        <td className='min-w-56 px-5 py-4'>
+                          {periodType !== 'month' || filterType === 'income' ? (
+                            <span className='text-sm text-gray-400'>—</span>
+                          ) : categoryTotals.hasBudget ? (
+                            <div className='min-w-44'>
+                              <span className='mb-1 block text-[11px] text-gray-500'>
+                                Expense spend / budget
+                              </span>
+                              <div className='mb-1 flex items-center justify-between gap-3 text-xs'>
+                                <span className='text-gray-600'>
+                                  {formatMoney(categoryTotals.budgetSpent, currency)} /{' '}
+                                  {formatMoney(categoryTotals.budget, currency)}
+                                </span>
+                                <span
+                                  className={`font-semibold ${
+                                    categoryTotals.budgetRemaining < 0
+                                      ? 'text-rose-600'
+                                      : 'text-gray-600'
+                                  }`}
+                                >
+                                  {categoryTotals.budgetPercentUsed}%
+                                </span>
+                              </div>
+                              <div className='h-1.5 overflow-hidden rounded-full bg-gray-200'>
+                                <div
+                                  className={`h-full rounded-full ${
+                                    categoryTotals.budgetPercentUsed >= 100
+                                      ? 'bg-rose-500'
+                                      : categoryTotals.budgetPercentUsed >= 80
+                                        ? 'bg-amber-500'
+                                        : 'bg-indigo-500'
+                                  }`}
+                                  style={{
+                                    width: `${Math.min(100, categoryTotals.budgetPercentUsed)}%`,
+                                  }}
+                                />
+                              </div>
+                              <span
+                                className={`mt-1 block text-[11px] ${
+                                  categoryTotals.budgetRemaining < 0
+                                    ? 'text-rose-600'
+                                    : 'text-gray-500'
+                                }`}
+                              >
+                                {categoryTotals.budgetRemaining < 0
+                                  ? `${formatMoney(Math.abs(categoryTotals.budgetRemaining), currency)} over`
+                                  : `${formatMoney(categoryTotals.budgetRemaining, currency)} remaining`}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className='text-sm text-gray-400'>No budget set</span>
+                          )}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               )}

@@ -109,9 +109,9 @@ const AmountCalculatorModal = ({ initialValue, onApply, onClose }) => {
   const buttons = [
     { label: 'C', action: () => setExpression('0'), style: 'text-red-600' },
     {
-      label: 'Del',
+      label: '⌫',
       action: () => setExpression((current) => current.slice(0, -1) || '0'),
-      name: 'Delete last character',
+      name: 'Backspace',
     },
     { label: '(', action: () => append('(') },
     { label: ')', action: () => append(')') },
@@ -153,8 +153,11 @@ const AmountCalculatorModal = ({ initialValue, onApply, onClose }) => {
         </label>
         <input
           id='amount-calculator-expression'
-          autoFocus
-          inputMode='decimal'
+          inputMode='none'
+          autoComplete='off'
+          autoCapitalize='off'
+          autoCorrect='off'
+          spellCheck={false}
           value={expression}
           onChange={(event) => {
             setExpression(event.target.value);

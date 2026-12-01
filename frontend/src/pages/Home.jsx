@@ -384,7 +384,7 @@ const Home = () => {
             </div>
           </article> */}
 
-          <article className='card p-5 sm:p-6'>
+          <article className='card min-w-0 p-5 sm:p-6'>
             <div className='mb-4 flex items-center justify-between gap-3'>
               <div>
                 <h2 className='font-semibold text-gray-900'>Upcoming obligations</h2>
@@ -403,20 +403,20 @@ const Home = () => {
                     key={due.accountId}
                     type='button'
                     onClick={() => navigate(`/accounts/${due.accountId}`)}
-                    className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-100 p-3 text-left hover:bg-gray-50'
+                    className='flex w-full min-w-0 flex-col items-start gap-2 rounded-lg border border-gray-100 p-3 text-left hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between'
                   >
-                    <span className='flex min-w-0 items-center gap-3'>
+                    <span className='flex w-full min-w-0 items-center gap-3 sm:flex-1'>
                       <CreditCard size={18} className='shrink-0 text-grey-300' />
-                      <span className='min-w-0'>
+                      <span className='min-w-0 flex-1'>
                         <span className='block truncate text-sm font-medium text-gray-800'>
                           {due.accountName} card payment
                         </span>
-                        <span className='text-xs text-gray-500'>
+                        <span className='block break-words text-xs text-gray-500'>
                           Due {formatDate(due.dueDate)}{due.isEstimate ? ' · estimated' : ''}
                         </span>
                       </span>
                     </span>
-                    <span className='shrink-0 text-sm font-semibold text-gray-900'>
+                    <span className='max-w-full break-words text-sm font-semibold text-gray-900 sm:shrink-0 sm:text-right'>
                       {formatRupees(due.amount)}
                     </span>
                   </button>
@@ -426,17 +426,17 @@ const Home = () => {
                     key={transaction._id}
                     type='button'
                     onClick={() => navigate(`/accounts/${transaction.accountId}/transactions`)}
-                    className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-100 p-3 text-left hover:bg-gray-50'
+                    className='flex w-full min-w-0 flex-col items-start gap-2 rounded-lg border border-gray-100 p-3 text-left hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between'
                   >
-                    <span className='min-w-0'>
+                    <span className='w-full min-w-0 sm:flex-1'>
                       <span className='block truncate text-sm font-medium text-gray-800'>
                         {transaction.description || 'Recurring transaction'}
                       </span>
-                      <span className='text-xs text-gray-500'>
+                      <span className='block break-words text-xs text-gray-500'>
                         {transaction.accountName} · marked recurring; schedule date unavailable
                       </span>
                     </span>
-                    <span className='shrink-0 text-sm font-semibold text-gray-900'>
+                    <span className='max-w-full break-words text-sm font-semibold text-gray-900 sm:shrink-0 sm:text-right'>
                       {formatRupees(transaction.amount)}
                     </span>
                   </button>

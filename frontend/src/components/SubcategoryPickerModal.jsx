@@ -9,6 +9,7 @@ const SubcategoryPickerModal = ({
   loading,
   error,
   onSelect,
+  onClear,
   onAdd,
   onClose,
 }) => (
@@ -39,6 +40,20 @@ const SubcategoryPickerModal = ({
         <p className='p-3 text-sm text-red-600 dark:text-red-400' role='alert'>{error}</p>
       ) : (
         <div className='max-h-[55vh] space-y-1 overflow-y-auto'>
+          {onClear && (
+            <button
+              type='button'
+              onClick={() => {
+                onClear();
+                onClose();
+              }}
+              className={`w-full rounded-lg p-3 text-left hover:bg-gray-50 dark:hover:bg-slate-700 ${
+                !selectedId ? 'bg-indigo-50 dark:bg-indigo-950/50' : ''
+              }`}
+            >
+              All subcategories
+            </button>
+          )}
           {subcategories.map((subcategory) => (
             <button
               type='button'
@@ -61,7 +76,9 @@ const SubcategoryPickerModal = ({
         </div>
       )}
       <div className='mt-4 flex justify-between gap-2 border-t border-gray-200 pt-4 dark:border-slate-700'>
-        <button type='button' onClick={onAdd} disabled={!category} className='text-sm font-medium text-indigo-600 hover:underline disabled:opacity-50 dark:text-indigo-300'>+ Add subcategory</button>
+        {onAdd ? (
+          <button type='button' onClick={onAdd} disabled={!category} className='text-sm font-medium text-indigo-600 hover:underline disabled:opacity-50 dark:text-indigo-300'>+ Add subcategory</button>
+        ) : <span />}
         <button type='button' onClick={onClose} className='rounded-lg border border-gray-300 px-4 py-2 hover:bg-gray-50 dark:border-slate-600 dark:hover:bg-slate-700'>Close</button>
       </div>
     </section>

@@ -6,6 +6,7 @@ import { PaymentType } from '../models/PaymentType.js';
 import { Account } from '../models/Account.js';
 import { SavingsEntry } from '../models/SavingsEntry.js';
 import { Repayment } from '../models/Repayment.js';
+import { RepaymentReceipt } from '../models/RepaymentReceipt.js';
 import { CreditCardRepaymentAllocation } from '../models/CreditCardRepaymentAllocation.js';
 import { updateAccountBalance } from './accountService.js';
 import * as budgetService from './budgetService.js';
@@ -1299,6 +1300,8 @@ export async function getStats(userId, accountId, startDate, endDate) {
       transferOut: { total: 0, count: 0 },
       transferIn: { total: 0, count: 0 },
       creditCardPurchaseMirrorExpense: 0,
+      creditCardExpenses: 0,
+      repaymentReceived: 0,
     };
   }
 
@@ -1320,37 +1323,69 @@ export async function getStats(userId, accountId, startDate, endDate) {
     budgetMonth = sd.getMonth() + 1;
   }
 
-  const stats = await Transaction.aggregate([
-    { $match: match },
-    {
-      $group: {
-        _id: '$type',
-        total: {
-          $sum: {
-            $cond: [
-              { $eq: ['$type', 'expense'] },
-              { $ifNull: ['$personalShare', '$amount'] },
-              '$amount',
-            ],
+  const receiptMatch = {
+    userId,
+    destinationAccountId: accountObjectId,
+    isDeleted: false,
+  };
+  if (match.date) receiptMatch.date = match.date;
+
+  const [stats, repaymentTotals] = await Promise.all([
+    Transaction.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: '$type',
+          total: {
+            $sum: {
+              $cond: [
+                { $eq: ['$type', 'expense'] },
+                { $ifNull: ['$personalShare', '$amount'] },
+                '$amount',
+              ],
+            },
           },
-        },
-        count: { $sum: 1 },
-        creditCardPurchaseMirrorExpense: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$type', 'expense'] },
-                  { $eq: ['$isCreditCardPurchaseMirror', true] },
-                ],
-              },
-              { $abs: { $ifNull: ['$personalShare', '$amount'] } },
-              0,
-            ],
+          count: { $sum: 1 },
+          creditCardPurchaseMirrorExpense: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$type', 'expense'] },
+                    { $eq: ['$isCreditCardPurchaseMirror', true] },
+                  ],
+                },
+                { $abs: { $ifNull: ['$personalShare', '$amount'] } },
+                0,
+              ],
+            },
+          },
+          creditCardExpenses: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$type', 'expense'] },
+                    {
+                      $or: [
+                        { $eq: ['$isCreditCardPurchaseMirror', true] },
+                        { $ne: [{ $ifNull: ['$creditCardAccountId', null] }, null] },
+                      ],
+                    },
+                  ],
+                },
+                { $abs: { $ifNull: ['$personalShare', '$amount'] } },
+                0,
+              ],
+            },
           },
         },
       },
-    },
+    ]),
+    RepaymentReceipt.aggregate([
+      { $match: receiptMatch },
+      { $group: { _id: null, total: { $sum: '$amount' } } },
+    ]),
   ]);
 
   const result = {
@@ -1359,6 +1394,8 @@ export async function getStats(userId, accountId, startDate, endDate) {
     transferOut: { total: 0, count: 0 },
     transferIn: { total: 0, count: 0 },
     creditCardPurchaseMirrorExpense: 0,
+    creditCardExpenses: 0,
+    repaymentReceived: Number(repaymentTotals[0]?.total || 0),
   };
 
   stats.forEach((stat) => {
@@ -1369,6 +1406,7 @@ export async function getStats(userId, accountId, startDate, endDate) {
     } else if (stat._id === 'expense') {
       result.expense = { total: absTotal, count: stat.count };
       result.creditCardPurchaseMirrorExpense = stat.creditCardPurchaseMirrorExpense || 0;
+      result.creditCardExpenses = stat.creditCardExpenses || 0;
     } else if (stat._id === 'transfer-out') {
       result.transferOut = { total: absTotal, count: stat.count };
     } else if (stat._id === 'transfer-in') {

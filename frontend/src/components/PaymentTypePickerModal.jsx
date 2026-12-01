@@ -7,6 +7,7 @@ const PaymentTypePickerModal = ({
   creditCards,
   selectedValue,
   onSelect,
+  onClear,
   onAddPaymentType,
   onClose,
 }) => {
@@ -49,6 +50,20 @@ const PaymentTypePickerModal = ({
           </button>
         </div>
         <div className='max-h-[55vh] space-y-1 overflow-y-auto'>
+          {onClear && (
+            <button
+              type='button'
+              onClick={() => {
+                onClear();
+                onClose();
+              }}
+              className={`w-full rounded-lg p-3 text-left hover:bg-gray-50 dark:hover:bg-slate-700 ${
+                !selectedValue ? 'bg-indigo-50 dark:bg-indigo-950/50' : ''
+              }`}
+            >
+              All payment methods
+            </button>
+          )}
           {options.map((option) => (
             <button
               type='button'
@@ -76,9 +91,11 @@ const PaymentTypePickerModal = ({
           )}
         </div>
         <div className='mt-4 flex justify-between gap-2 border-t border-gray-200 pt-4 dark:border-slate-700'>
-          <button type='button' onClick={onAddPaymentType} className='text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-300'>
-            + Add payment type
-          </button>
+          {onAddPaymentType ? (
+            <button type='button' onClick={onAddPaymentType} className='text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-300'>
+              + Add payment type
+            </button>
+          ) : <span />}
           <button type='button' onClick={onClose} className='rounded-lg border border-gray-300 px-4 py-2 hover:bg-gray-50 dark:border-slate-600 dark:hover:bg-slate-700'>
             Cancel
           </button>

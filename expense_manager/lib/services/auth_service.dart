@@ -5,6 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+Object? unwrapApiResponseData(Object? value) {
+  if (value is Map && value['data'] != null) return value['data'];
+  return value;
+}
+
 class AuthException implements Exception {
   const AuthException(this.message);
 
@@ -48,6 +53,30 @@ class AuthService {
       'email': email.trim(),
       'password': password,
     });
+  }
+
+  Future<Object?> getData(
+    String path, {
+    Map<String, String> queryParameters = const {},
+  }) async {
+    final accessToken = await _storage.read(key: _accessTokenKey);
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const AuthException(
+        'Your session has expired. Please sign in again.',
+      );
+    }
+
+    final uri = Uri.parse('$_apiBaseUrl$path');
+    final requestUri = queryParameters.isEmpty
+        ? uri
+        : uri.replace(queryParameters: queryParameters);
+    return _sendRequest(
+      path,
+      () => _client.get(
+        requestUri,
+        headers: {'Authorization': 'Bearer $accessToken'},
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> _authenticate(
@@ -107,18 +136,28 @@ class AuthService {
     Map<String, String> requestBody, {
     String? accessToken,
   }) async {
+    final data = await _sendRequest(
+      path,
+      () => _client.post(
+        Uri.parse('$_apiBaseUrl$path'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (accessToken != null) 'Authorization': 'Bearer $accessToken',
+        },
+        body: jsonEncode(requestBody),
+      ),
+    );
+    if (data is Map<String, dynamic>) return data;
+    return <String, dynamic>{};
+  }
+
+  Future<Object?> _sendRequest(
+    String path,
+    Future<http.Response> Function() send,
+  ) async {
     late final http.Response response;
     try {
-      response = await _client
-          .post(
-            Uri.parse('$_apiBaseUrl$path'),
-            headers: {
-              'Content-Type': 'application/json',
-              if (accessToken != null) 'Authorization': 'Bearer $accessToken',
-            },
-            body: jsonEncode(requestBody),
-          )
-          .timeout(const Duration(seconds: 15));
+      response = await send().timeout(const Duration(seconds: 15));
     } on TimeoutException {
       throw const AuthException('The request timed out. Please try again.');
     } on http.ClientException {
@@ -141,9 +180,7 @@ class AuthService {
     if (response.statusCode >= 200 &&
         response.statusCode < 300 &&
         responseBody['success'] == true) {
-      final data = responseBody['data'];
-      if (data is Map<String, dynamic>) return data;
-      return <String, dynamic>{};
+      return unwrapApiResponseData(responseBody['data']);
     }
 
     if (path == '/auth/login' && response.statusCode == 401) {
@@ -152,6 +189,11 @@ class AuthService {
     if (path == '/auth/register' && response.statusCode == 409) {
       throw const AuthException(
         'This email is already registered. Try logging in instead.',
+      );
+    }
+    if (response.statusCode == 401) {
+      throw const AuthException(
+        'Your session has expired. Please sign in again.',
       );
     }
 

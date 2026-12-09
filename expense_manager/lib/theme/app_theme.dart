@@ -10,9 +10,9 @@ class AppTheme {
   static const _lightText = Color(0xFF0F172A);
   static const _lightSecondaryText = Color(0xFF64748B);
 
-  static const _darkSurface = Color(0xFF1E293B);
-  static const _darkBackground = Color(0xFF0F172A);
-  static const _darkBorder = Color(0xFF334155);
+  static const _darkSurface = Color(0xFF10243A);
+  static const _darkBackground = Color(0xFF091728);
+  static const _darkBorder = Color(0xFF2C4A63);
   static const _darkText = Color(0xFFF1F5F9);
   static const _darkSecondaryText = Color(0xFFCBD5E1);
 

@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('en_IN');
   runApp(const ExpenseManagerApp());
 }
 
@@ -17,7 +20,7 @@ class ExpenseManagerApp extends StatefulWidget {
 }
 
 class _ExpenseManagerAppState extends State<ExpenseManagerApp> {
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.dark;
   Map<String, dynamic>? _user;
   bool _isLoading = true;
   Object? _startupError;

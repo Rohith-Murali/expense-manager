@@ -1,9 +1,33 @@
 import 'package:expense_manager/screens/auth_screen.dart';
+import 'package:expense_manager/screens/dashboard_screen.dart';
+import 'package:expense_manager/services/auth_service.dart';
+import 'package:expense_manager/services/dashboard_service.dart';
 import 'package:expense_manager/theme/app_theme.dart';
+import 'package:expense_manager/widgets/app_layout.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('en_IN');
+  });
+
+  test('unwraps nested API response data', () {
+    final accounts = [
+      {'_id': 'account-1', 'name': 'Everyday account'},
+    ];
+
+    expect(
+      unwrapApiResponseData({
+        'data': accounts,
+        'meta': {'count': 1},
+      }),
+      same(accounts),
+    );
+    expect(unwrapApiResponseData(accounts), same(accounts));
+  });
+
   testWidgets('login validates required fields before making a request', (
     tester,
   ) async {
@@ -39,5 +63,184 @@ void main() {
       find.byKey(const ValueKey('confirm-password-field')),
       findsOneWidget,
     );
+  });
+
+  testWidgets(
+    'dashboard shows loaded account totals and navigates to accounts',
+    (tester) async {
+      String? selectedSection;
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: DashboardScreen(
+              userName: 'Taylor',
+              onNavigate: (section) => selectedSection = section,
+              loadOverview: () async => const DashboardOverview(
+                totalBalance: 12450,
+                monthlyIncome: 3000,
+                monthlyExpenses: 850,
+                monthlyBudget: 0,
+                accounts: [
+                  DashboardAccount(
+                    id: 'account-1',
+                    name: 'Everyday account',
+                    type: 'BANK',
+                    balance: 12450,
+                  ),
+                ],
+                obligations: [],
+                totalSaved: 0,
+                bucketCount: 0,
+                goalCount: 0,
+                completedGoals: 0,
+                buckets: [],
+                goals: [],
+                warnings: [],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      expect(find.text('Welcome back, Taylor'), findsOneWidget);
+      expect(find.text('Income this month'), findsOneWidget);
+      expect(find.text('Expenses this month'), findsOneWidget);
+      await tester.tap(find.text('Manage accounts'));
+      expect(selectedSection, 'Accounts');
+      final dashboardList = find.descendant(
+        of: find.byType(DashboardScreen),
+        matching: find.byType(ListView),
+      );
+      await tester.drag(dashboardList.first, const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(find.text('Everyday account'), findsOneWidget);
+
+      await tester.binding.setSurfaceSize(null);
+    },
+  );
+
+  testWidgets('dashboard cards fit a narrow mobile screen', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 760));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: DashboardScreen(
+            userName: 'Taylor',
+            onNavigate: (_) {},
+            loadOverview: () async => const DashboardOverview(
+              totalBalance: 1234567890,
+              monthlyIncome: 12345678,
+              monthlyExpenses: 9876543,
+              monthlyBudget: 0,
+              accounts: [
+                DashboardAccount(
+                  id: 'account-1',
+                  name: 'Long account name for narrow screens',
+                  type: 'BANK',
+                  balance: 1234567890,
+                ),
+              ],
+              obligations: [
+                DashboardObligation(
+                  title: 'Card payment',
+                  subtitle: 'Due soon',
+                  amount: 12345678,
+                ),
+              ],
+              totalSaved: 12345678,
+              bucketCount: 1,
+              goalCount: 1,
+              completedGoals: 0,
+              buckets: [
+                SavingsBucketSummary(name: 'Emergency fund', balance: 12345678),
+              ],
+              goals: [
+                SavingsGoalSummary(
+                  name: 'Long-term savings goal',
+                  currentAmount: 12345678,
+                  targetAmount: 23456789,
+                  progressPercent: 53,
+                ),
+              ],
+              warnings: [],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final dashboardList = find
+        .descendant(
+          of: find.byType(DashboardScreen),
+          matching: find.byType(ListView),
+        )
+        .first;
+    await tester.drag(dashboardList, const Offset(0, -1600));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mobile navigation drawer selects a section', (tester) async {
+    String? selectedSection;
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AppLayout(
+          userName: 'Taylor',
+          userEmail: 'taylor@example.com',
+          selectedSection: 'Dashboard',
+          onSectionSelected: (section) => selectedSection = section,
+          onLogout: () {},
+          onToggleTheme: () {},
+          child: const Center(child: Text('Dashboard content')),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Open navigation'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+
+    expect(selectedSection, 'Accounts');
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('mobile bottom navigation selects its destination', (
+    tester,
+  ) async {
+    String? selectedSection;
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: AppLayout(
+          userName: 'Taylor',
+          userEmail: 'taylor@example.com',
+          selectedSection: 'Dashboard',
+          onSectionSelected: (section) => selectedSection = section,
+          onLogout: () {},
+          onToggleTheme: () {},
+          child: const Center(child: Text('Dashboard content')),
+        ),
+      ),
+    );
+
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Transactions'), findsOneWidget);
+    expect(find.text('Budgets'), findsOneWidget);
+    expect(find.text('Savings'), findsOneWidget);
+    expect(find.text('Reports'), findsOneWidget);
+    await tester.tap(find.text('Budgets'));
+    expect(selectedSection, 'Budgets');
   });
 }

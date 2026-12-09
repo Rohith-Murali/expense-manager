@@ -70,13 +70,56 @@ class AuthService {
     final requestUri = queryParameters.isEmpty
         ? uri
         : uri.replace(queryParameters: queryParameters);
-    return _sendRequest(
-      path,
-      () => _client.get(
-        requestUri,
-        headers: {'Authorization': 'Bearer $accessToken'},
-      ),
+    Future<http.Response> send() => _client.get(
+      requestUri,
+      headers: {'Authorization': 'Bearer $accessToken'},
     );
+
+    try {
+      return await _sendRequest(path, send);
+    } on AuthException catch (error) {
+      // An expired access token should not end the session while the refresh
+      // token is still valid. Refresh once, then retry the original request.
+      if (error.message != 'Your session has expired. Please sign in again.') {
+        rethrow;
+      }
+
+      try {
+        final refreshedAccessToken = await _refreshAccessToken();
+        return await _sendRequest(
+          path,
+          () => _client.get(
+            requestUri,
+            headers: {'Authorization': 'Bearer $refreshedAccessToken'},
+          ),
+        );
+      } on AuthException {
+        await _clearStoredSession();
+        rethrow;
+      }
+    }
+  }
+
+  Future<String> _refreshAccessToken() async {
+    final refreshToken = await _storage.read(key: _refreshTokenKey);
+    if (refreshToken == null || refreshToken.isEmpty) {
+      throw const AuthException(
+        'Your session has expired. Please sign in again.',
+      );
+    }
+
+    final data = await _request('/auth/refresh-token', {
+      'refreshToken': refreshToken,
+    });
+    final accessToken = data['accessToken'];
+    if (accessToken is! String || accessToken.isEmpty) {
+      throw const AuthException(
+        'Your session has expired. Please sign in again.',
+      );
+    }
+
+    await _storage.write(key: _accessTokenKey, value: accessToken);
+    return accessToken;
   }
 
   Future<Map<String, dynamic>> _authenticate(

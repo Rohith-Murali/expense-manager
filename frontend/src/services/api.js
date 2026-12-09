@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_URL, API_ENDPOINTS, TOKEN_KEY, REFRESH_TOKEN_KEY } from '../utils/constants';
+import { API_URL, API_ENDPOINTS, TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY } from '../utils/constants';
 import { logger } from '../utils/logger';
 
 const api = axios.create({
@@ -60,11 +60,14 @@ api.interceptors.response.use(
           throw new Error('No refresh token');
         }
 
-        const response = await axios.post(`${API_URL}/auth/refresh-token`, {
+        const response = await axios.post(`${API_URL}${API_ENDPOINTS.AUTH.REFRESH}`, {
           refreshToken,
         });
 
-        const { accessToken } = response.data.data;
+        const { accessToken } = response.data?.data || {};
+        if (!accessToken) {
+          throw new Error('Refresh response did not contain an access token');
+        }
         localStorage.setItem(TOKEN_KEY, accessToken);
 
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
@@ -73,7 +76,7 @@ api.interceptors.response.use(
         logger.warn('Refresh token failed:', refreshError);
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(REFRESH_TOKEN_KEY);
-        localStorage.removeItem('expense_user');
+        localStorage.removeItem(USER_KEY);
         window.location.href = '/login';
         return Promise.reject(refreshError);
       }

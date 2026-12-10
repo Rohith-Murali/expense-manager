@@ -53,29 +53,116 @@ class _AppLayoutState extends State<AppLayout> {
       _NavigationItem('Savings', Icons.savings_outlined),
       _NavigationItem('Reports', Icons.bar_chart_outlined),
     ];
-    final theme = Theme.of(context);
     final selectedIndex = destinations.indexWhere(
       (item) => item.label == widget.selectedSection,
     );
+    final activeIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final background = isDark
+        ? AppTheme.backgroundSecondary
+        : AppTheme.lightCard;
+    final selectedColor = isDark
+        ? AppTheme.primaryBright
+        : AppTheme.primaryDark;
+    final unselectedColor = isDark
+        ? const Color(0xFFC0D1E2)
+        : const Color(0xFF526B7D);
 
-    return NavigationBar(
-      selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
-      backgroundColor: theme.colorScheme.surface,
-      indicatorColor: AppTheme.primary.withValues(alpha: 0.2),
-      elevation: 0,
-      height: 76,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      onDestinationSelected: (index) {
-        widget.onSectionSelected(destinations[index].label);
-      },
-      destinations: [
-        for (final item in destinations)
-          NavigationDestination(
-            icon: Icon(item.icon),
-            selectedIcon: Icon(item.icon),
-            label: item.label == 'Dashboard' ? 'Home' : item.label,
+    return Material(
+      color: background,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 6),
+        child: SizedBox(
+          height: 92,
+          child: Column(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      for (var index = 0; index < destinations.length; index++)
+                        Expanded(
+                          child: _buildBottomNavigationItem(
+                            item: destinations[index],
+                            selected: index == activeIndex,
+                            selectedColor: selectedColor,
+                            unselectedColor: unselectedColor,
+                            selectedBackground: isDark
+                                ? const Color(0xFF0B4A52)
+                                : const Color(0xFFDDF5EF),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 3, bottom: 4),
+                child: Container(
+                  width: 260,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFFCBD5E1)
+                        : const Color(0xFF7C8796),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+            ],
           ),
-      ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomNavigationItem({
+    required _NavigationItem item,
+    required bool selected,
+    required Color selectedColor,
+    required Color unselectedColor,
+    required Color selectedBackground,
+  }) {
+    final label = item.label == 'Dashboard' ? 'Home' : item.label;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+      child: Material(
+        color: selected ? selectedBackground : Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => widget.onSectionSelected(item.label),
+          child: SizedBox(
+            height: 74,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  item.icon,
+                  size: 29,
+                  color: selected ? selectedColor : unselectedColor,
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? selectedColor : unselectedColor,
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -134,12 +221,12 @@ class _AppLayoutState extends State<AppLayout> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     return PreferredSize(
-      preferredSize: const Size.fromHeight(64),
+      preferredSize: Size.fromHeight(compact ? 84 : 64),
       child: Material(
-        color: theme.colorScheme.surface,
+        color: AppTheme.backgroundSecondary,
         child: Container(
-          height: 64,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          height: compact ? 84 : 64,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 24 : 16),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(color: theme.colorScheme.outlineVariant),
@@ -159,29 +246,29 @@ class _AppLayoutState extends State<AppLayout> {
                   onPressed: () => setState(() => _isCollapsed = !_isCollapsed),
                   icon: const Icon(Icons.menu),
                 ),
-              const SizedBox(width: 8),
+              SizedBox(width: compact ? 16 : 8),
               Expanded(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 480),
                   child: TextField(
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      hintText: 'Search transactions, categories...',
+                      hintText: 'Search transactions...',
                       prefixIcon: const Icon(Icons.search),
                       isDense: true,
                       filled: true,
                       fillColor: theme.brightness == Brightness.dark
-                          ? const Color(0xFF334155)
+                          ? const Color(0xFF20364D)
                           : const Color(0xFFF8FAFC),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide(
                           color: theme.colorScheme.outlineVariant,
                         ),
                       ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide(
                           color: theme.colorScheme.outlineVariant,
                         ),

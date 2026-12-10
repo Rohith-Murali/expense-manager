@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
+import '../services/dashboard_service.dart';
 import '../widgets/app_layout.dart';
+import 'account_details_screen.dart';
 import 'dashboard_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String _selectedSection = 'Dashboard';
+  DashboardAccount? _openedAccount;
   bool _isLoggingOut = false;
 
   Future<void> _logout() async {
@@ -39,7 +42,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _selectSection(String section) {
-    setState(() => _selectedSection = section);
+    setState(() {
+      _openedAccount = null;
+      _selectedSection = section;
+    });
+  }
+
+  void _openAccount(DashboardAccount account) {
+    setState(() => _openedAccount = account);
   }
 
   @override
@@ -54,8 +64,20 @@ class _HomeScreenState extends State<HomeScreen> {
       onSectionSelected: _selectSection,
       onLogout: _isLoggingOut ? () {} : _logout,
       onToggleTheme: widget.onToggleTheme,
-      child: _selectedSection == 'Dashboard'
-          ? DashboardScreen(userName: name, onNavigate: _selectSection)
+      child: _openedAccount != null
+          ? AccountDetailsScreen(
+              account: _openedAccount!,
+              onBack: () => setState(() => _openedAccount = null),
+              onNavigate: _selectSection,
+            )
+          : _selectedSection == 'Dashboard'
+          ? DashboardScreen(
+              userName: name,
+              onNavigate: _selectSection,
+              onAccountSelected: _openAccount,
+            )
+          : _selectedSection == 'Accounts'
+          ? AccountDashboardScreen(onNavigate: _selectSection)
           : _ComingSoonSection(
               title: _selectedSection,
               onBackToDashboard: () => _selectSection('Dashboard'),

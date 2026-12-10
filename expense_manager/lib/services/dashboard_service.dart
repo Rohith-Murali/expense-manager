@@ -17,12 +17,38 @@ class DashboardAccount {
     required this.name,
     required this.type,
     required this.balance,
+    this.openingBalance = 0,
+    this.monthlyIncome = 0,
+    this.monthlyExpenses = 0,
+    this.monthlyBudget = 0,
   });
 
   final String id;
   final String name;
   final String type;
   final double balance;
+  final double openingBalance;
+  final double monthlyIncome;
+  final double monthlyExpenses;
+  final double monthlyBudget;
+}
+
+class AccountTransaction {
+  const AccountTransaction({
+    required this.id,
+    required this.type,
+    required this.amount,
+    required this.date,
+    required this.description,
+    this.category,
+  });
+
+  final String id;
+  final String type;
+  final double amount;
+  final DateTime? date;
+  final String description;
+  final String? category;
 }
 
 class DashboardObligation {
@@ -99,6 +125,44 @@ class DashboardService {
 
   static final instance = DashboardService._();
 
+  Future<List<AccountTransaction>> loadAccountTransactions(
+    String accountId,
+  ) async {
+    final response = await AuthService.instance.getData(
+      '/account/$accountId/transactions',
+      queryParameters: const {'limit': '100'},
+    );
+    if (response is! List) {
+      throw const DashboardDataException(
+        'Account transactions were returned in an unexpected format.',
+      );
+    }
+
+    return response.map((item) {
+      final transaction = _map(item, 'Account transactions');
+      final id = transaction['_id'];
+      final type = transaction['type'];
+      if (id is! String || type is! String) {
+        throw const DashboardDataException(
+          'A transaction has incomplete details.',
+        );
+      }
+
+      final rawCategory = transaction['categoryId'];
+      final category = rawCategory is Map ? rawCategory['name'] : null;
+      return AccountTransaction(
+        id: id,
+        type: type,
+        amount: _number(transaction['amount']).abs(),
+        date: _date(transaction['date']),
+        description: transaction['description'] is String
+            ? transaction['description'] as String
+            : '',
+        category: category is String ? category : null,
+      );
+    }).toList();
+  }
+
   Future<DashboardOverview> loadOverview() async {
     final warnings = <String>[];
     final rawAccounts = await AuthService.instance.getData(
@@ -119,6 +183,7 @@ class DashboardService {
         name: name,
         type: type,
         balance: _number(account['currentBalance']),
+        openingBalance: _number(account['openingBalance']),
       );
     }).toList();
 
@@ -141,6 +206,23 @@ class DashboardService {
             ),
           ),
     );
+    final accountSummaries = {
+      for (final summary in accountResults) summary.accountId: summary,
+    };
+    final enrichedAccounts = accounts
+        .map(
+          (account) => DashboardAccount(
+            id: account.id,
+            name: account.name,
+            type: account.type,
+            balance: account.balance,
+            openingBalance: account.openingBalance,
+            monthlyIncome: accountSummaries[account.id]?.income ?? 0,
+            monthlyExpenses: accountSummaries[account.id]?.expense ?? 0,
+            monthlyBudget: accountSummaries[account.id]?.budget ?? 0,
+          ),
+        )
+        .toList();
 
     final savingsResults = await Future.wait<Object?>([
       _optionalGet(
@@ -201,7 +283,7 @@ class DashboardService {
           });
 
     return DashboardOverview(
-      totalBalance: accounts.fold(
+      totalBalance: enrichedAccounts.fold(
         0,
         (total, account) => total + account.balance,
       ),
@@ -217,7 +299,7 @@ class DashboardService {
         0,
         (total, result) => total + result.budget,
       ),
-      accounts: accounts,
+      accounts: enrichedAccounts,
       obligations: obligations.take(7).toList(),
       totalSaved: _number(savingsSummary?['totalSaved']),
       bucketCount: _integer(savingsSummary?['bucketCount']),
@@ -313,6 +395,7 @@ class DashboardService {
     }
 
     return _AccountSummary(
+      accountId: account.id,
       income: _number(income?['total']),
       expense:
           (_number(expense?['total']) -
@@ -407,12 +490,14 @@ class DashboardService {
 
 class _AccountSummary {
   const _AccountSummary({
+    required this.accountId,
     required this.income,
     required this.expense,
     required this.budget,
     required this.obligations,
   });
 
+  final String accountId;
   final double income;
   final double expense;
   final double budget;

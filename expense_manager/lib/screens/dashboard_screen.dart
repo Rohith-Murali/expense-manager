@@ -10,12 +10,14 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     required this.userName,
     required this.onNavigate,
+    this.onAccountSelected,
     this.loadOverview,
     super.key,
   });
 
   final String userName;
   final ValueChanged<String> onNavigate;
+  final ValueChanged<DashboardAccount>? onAccountSelected;
   final Future<DashboardOverview> Function()? loadOverview;
 
   @override
@@ -68,13 +70,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_isLoading && overview == null) {
       return const Center(child: CircularProgressIndicator());
     }
-
     if (_error != null && overview == null) {
       return _DashboardError(message: _error!, onRetry: _loadOverview);
     }
 
     final data = overview!;
-    // final isDark = AppTheme.isDark(context);
 
     return RefreshIndicator(
       onRefresh: _loadOverview,
@@ -95,38 +95,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               _Welcome(name: widget.userName),
               const SizedBox(height: 22),
-
               _BalanceCard(
                 data: data,
                 onManage: () => widget.onNavigate('Accounts'),
               ),
-              const SizedBox(height: 12),
-
+              const SizedBox(height: 20),
+              _SectionTitle(
+                title: 'This month',
+                trailing: DateFormat('MMM yyyy').format(DateTime.now()),
+              ),
+              const SizedBox(height: 10),
               _MonthSummary(data: data),
-              const SizedBox(height: 24),
-
+              const SizedBox(height: 22),
               _AccountsSection(
                 accounts: data.accounts,
                 onOpen: () => widget.onNavigate('Accounts'),
+                onAccountSelected: widget.onAccountSelected,
               ),
-              const SizedBox(height: 24),
-
+              const SizedBox(height: 22),
               _MonthlyOverview(
                 data: data,
                 onDetails: () => widget.onNavigate('Expenses'),
               ),
               const SizedBox(height: 16),
-
               _SavingsCard(
                 data: data,
                 onManage: () => widget.onNavigate('Savings'),
               ),
-
               if (_error != null || data.warnings.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 _Notice(message: _error ?? data.warnings.join(' ')),
               ],
-
               if (_isLoading)
                 const Padding(
                   padding: EdgeInsets.only(top: 14),
@@ -143,8 +142,602 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 // ============================================================
-// WELCOME
+// ACCOUNT DASHBOARD
 // ============================================================
+
+class AccountDashboardScreen extends StatefulWidget {
+  const AccountDashboardScreen({
+    required this.onNavigate,
+    this.loadOverview,
+    super.key,
+  });
+
+  final ValueChanged<String> onNavigate;
+  final Future<DashboardOverview> Function()? loadOverview;
+
+  @override
+  State<AccountDashboardScreen> createState() => _AccountDashboardScreenState();
+}
+
+class _AccountDashboardScreenState extends State<AccountDashboardScreen> {
+  DashboardOverview? _overview;
+  DashboardAccount? _selectedAccount;
+  String? _error;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final loader =
+          widget.loadOverview ?? DashboardService.instance.loadOverview;
+      final overview = await loader();
+      if (!mounted) return;
+
+      final selected = _selectedAccount == null
+          ? (overview.accounts.isEmpty ? null : overview.accounts.first)
+          : overview.accounts.cast<DashboardAccount?>().firstWhere(
+              (account) => account?.id == _selectedAccount!.id,
+              orElse: () =>
+                  overview.accounts.isEmpty ? null : overview.accounts.first,
+            );
+
+      setState(() {
+        _overview = overview;
+        _selectedAccount = selected;
+        _isLoading = false;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading && _overview == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null && _overview == null) {
+      return _DashboardError(message: _error!, onRetry: _load);
+    }
+
+    final overview = _overview!;
+    final account = _selectedAccount;
+
+    if (account == null) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          children: [
+            const SizedBox(height: 140),
+            _CardSurface(
+              child: Column(
+                children: [
+                  const Icon(Icons.account_balance_wallet_outlined, size: 44),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No accounts added yet',
+                    style: TextStyle(
+                      color: _text(context),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final isDark = AppTheme.isDark(context);
+    final isCreditCard = account.type == 'CREDIT_CARD';
+    final budgetRemaining = account.monthlyBudget - account.monthlyExpenses;
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      color: AppTheme.primaryFor(context),
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+        children: [
+          Text(
+            'Account overview',
+            style: TextStyle(
+              color: AppTheme.primaryFor(context),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  account.name,
+                  style: TextStyle(
+                    color: _text(context),
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              PopupMenuButton<DashboardAccount>(
+                tooltip: 'Switch account',
+                onSelected: (selected) {
+                  setState(() => _selectedAccount = selected);
+                },
+                itemBuilder: (_) => [
+                  for (final item in overview.accounts)
+                    PopupMenuItem(value: item, child: Text(item.name)),
+                ],
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _surface(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _border(context)),
+                  ),
+                  child: Icon(
+                    Icons.swap_horiz,
+                    color: AppTheme.primaryFor(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Balance, budget, savings, and account activity.',
+            style: TextStyle(color: _secondary(context), fontSize: 13),
+          ),
+          const SizedBox(height: 18),
+
+          if (account.balance < 0 && !isCreditCard)
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppTheme.expense.withValues(alpha: .12)
+                    : AppTheme.lightExpense.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppTheme.expenseFor(context).withValues(alpha: .45),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: AppTheme.expenseFor(context),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Account balance is negative',
+                          style: TextStyle(
+                            color: AppTheme.expenseFor(context),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Review recent activity and add funds.',
+                          style: TextStyle(
+                            color: _secondary(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          _CardSurface(
+            gradient: AppTheme.balanceGradientFor(context),
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isCreditCard ? 'Outstanding' : 'Current balance',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: .82),
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _rupees(account.balance),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _AccountSummaryChip(
+                      label: 'Income',
+                      value: _rupees(account.monthlyIncome),
+                      color: AppTheme.incomeFor(context),
+                    ),
+                    _AccountSummaryChip(
+                      label: 'Expenses',
+                      value: _rupees(account.monthlyExpenses),
+                      color: AppTheme.expenseFor(context),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          _SectionTitle(
+            title: 'Monthly budget',
+            trailing: DateFormat('MMM yyyy').format(DateTime.now()),
+          ),
+          const SizedBox(height: 10),
+          _CardSurface(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Available to spend',
+                            style: TextStyle(
+                              color: _secondary(context),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            account.monthlyBudget > 0
+                                ? _rupees(budgetRemaining)
+                                : 'No budget set',
+                            style: TextStyle(
+                              color: budgetRemaining < 0
+                                  ? AppTheme.expenseFor(context)
+                                  : _text(context),
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _IconBox(
+                      icon: Icons.account_balance_wallet_outlined,
+                      color: AppTheme.primaryFor(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: account.monthlyBudget > 0
+                        ? (account.monthlyExpenses / account.monthlyBudget)
+                              .clamp(0, 1)
+                              .toDouble()
+                        : 0,
+                    minHeight: 7,
+                    backgroundColor: isDark
+                        ? AppTheme.border
+                        : AppTheme.lightBorder,
+                    color: budgetRemaining < 0
+                        ? AppTheme.expenseFor(context)
+                        : AppTheme.primaryFor(context),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${_rupees(account.monthlyExpenses)} spent of '
+                  '${account.monthlyBudget > 0 ? _rupees(account.monthlyBudget) : 'no budget'}',
+                  style: TextStyle(color: _secondary(context), fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          _CardSurface(
+            gradient: AppTheme.savingsGradientFor(context),
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                _IconBox(
+                  icon: Icons.savings_outlined,
+                  color: AppTheme.primaryFor(context),
+                  size: 46,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Savings linked',
+                        style: TextStyle(
+                          color: _secondary(context),
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _rupees(overview.totalSaved),
+                        style: TextStyle(
+                          color: _text(context),
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => widget.onNavigate('Savings'),
+                  icon: Icon(
+                    Icons.arrow_forward,
+                    color: AppTheme.primaryFor(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          _SectionTitle(title: 'Recurring transactions'),
+          const SizedBox(height: 10),
+          _CardSurface(
+            child: overview.obligations.isEmpty
+                ? Text(
+                    'No recurring transactions are marked for this account.',
+                    style: TextStyle(color: _secondary(context), fontSize: 13),
+                  )
+                : Column(
+                    children: [
+                      for (
+                        var index = 0;
+                        index < overview.obligations.take(3).length;
+                        index++
+                      ) ...[
+                        if (index > 0) ...[
+                          const SizedBox(height: 10),
+                          Divider(color: _border(context), height: 1),
+                          const SizedBox(height: 10),
+                        ],
+                        _ObligationRow(obligation: overview.obligations[index]),
+                      ],
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 18),
+
+          _SectionTitle(title: 'Quick actions'),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickAction(
+                  label: 'Income',
+                  icon: Icons.north_east,
+                  color: AppTheme.incomeFor(context),
+                  onTap: () => widget.onNavigate('Income'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _QuickAction(
+                  label: 'Expense',
+                  icon: Icons.south_west,
+                  color: AppTheme.expenseFor(context),
+                  onTap: () => widget.onNavigate('Expenses'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _QuickAction(
+                  label: 'Transfer',
+                  icon: Icons.swap_horiz,
+                  color: AppTheme.transferFor(context),
+                  onTap: () => widget.onNavigate('Transfers'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountSummaryChip extends StatelessWidget {
+  const _AccountSummaryChip({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 132),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: .18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .78),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ObligationRow extends StatelessWidget {
+  const _ObligationRow({required this.obligation});
+
+  final DashboardObligation obligation;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _IconBox(
+          icon: Icons.repeat,
+          color: AppTheme.primaryFor(context),
+          size: 42,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                obligation.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _text(context),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                obligation.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: _secondary(context), fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          _rupees(obligation.amount),
+          style: TextStyle(
+            color: _text(context),
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _surface(context),
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          height: 74,
+          decoration: BoxDecoration(
+            gradient: AppTheme.cardGradientFor(context),
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: color.withValues(alpha: .35)),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  color: _text(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _Welcome extends StatelessWidget {
   const _Welcome({required this.name});
@@ -153,19 +746,63 @@ class _Welcome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).colorScheme.onSurface;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'YOUR FINANCIAL SNAPSHOT',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppTheme.primaryFor(context),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.15,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: _surface(context),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: _border(context)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    color: _muted(context),
+                    size: 12,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    DateFormat('EEE, d MMM').format(DateTime.now()),
+                    style: TextStyle(
+                      color: _secondary(context),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         Text.rich(
           TextSpan(
             text: 'Welcome back, ',
             style: TextStyle(
-              color: text,
-              fontSize: 25,
+              color: _text(context),
+              fontSize: 24,
               height: 1.2,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
             ),
             children: [
               TextSpan(
@@ -177,8 +814,8 @@ class _Welcome extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'A clear view of your money this month.',
-          style: TextStyle(color: _secondary(context), fontSize: 14),
+          'Here’s your money at a glance.',
+          style: TextStyle(color: _secondary(context), fontSize: 13),
         ),
       ],
     );
@@ -304,10 +941,15 @@ class _BalanceCard extends StatelessWidget {
 // ============================================================
 
 class _AccountsSection extends StatelessWidget {
-  const _AccountsSection({required this.accounts, required this.onOpen});
+  const _AccountsSection({
+    required this.accounts,
+    required this.onOpen,
+    this.onAccountSelected,
+  });
 
   final List<DashboardAccount> accounts;
   final VoidCallback onOpen;
+  final ValueChanged<DashboardAccount>? onAccountSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -318,6 +960,8 @@ class _AccountsSection extends StatelessWidget {
           title: 'My Accounts',
           trailing:
               '${accounts.length} ${accounts.length == 1 ? 'account' : 'accounts'}',
+          action: 'View all',
+          onAction: onOpen,
         ),
         const SizedBox(height: 12),
         if (accounts.isEmpty)
@@ -350,7 +994,17 @@ class _AccountsSection extends StatelessWidget {
             children: [
               for (var index = 0; index < accounts.length; index++) ...[
                 if (index > 0) const SizedBox(height: 10),
-                _AccountCard(account: accounts[index], onTap: onOpen),
+                _AccountCard(
+                  account: accounts[index],
+                  onTap: () {
+                    final selectAccount = onAccountSelected;
+                    if (selectAccount == null) {
+                      onOpen();
+                    } else {
+                      selectAccount(accounts[index]);
+                    }
+                  },
+                ),
               ],
             ],
           ),
@@ -367,83 +1021,148 @@ class _AccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isCreditCard = account.type == 'CREDIT_CARD';
+    final isDark = AppTheme.isDark(context);
+    final accent = AppTheme.primaryFor(context);
 
-    return SizedBox(
-      width: double.infinity,
-      child: Material(
-        color: _surface(context),
-        borderRadius: BorderRadius.circular(17),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(17),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 82),
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            decoration: BoxDecoration(
-              gradient: AppTheme.cardGradientFor(context),
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: _border(context)),
-            ),
-            child: Row(
-              children: [
-                _IconBox(
-                  icon: isCreditCard
-                      ? Icons.credit_card_outlined
-                      : Icons.account_balance_wallet_outlined,
-                  color: AppTheme.primaryFor(context),
-                  size: 44,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        account.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _text(context),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _accountTypeLabel(account.type),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: _muted(context), fontSize: 12),
-                      ),
-                    ],
+    return Material(
+      color: _surface(context),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: AppTheme.cardGradientFor(context),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _border(context)),
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: _border(context).withValues(alpha: .28),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  _IconBox(
+                    icon: _accountIcon(account.type),
+                    color: accent,
+                    size: 48,
                   ),
-                ),
-                const SizedBox(width: 10),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 120),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          account.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _text(context),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: .10),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            _accountTypeLabel(account.type),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: accent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: .10),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      color: accent,
+                      size: 18,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Divider(height: 1, color: _border(context)),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
                     child: Text(
-                      _rupees(account.balance),
+                      account.type == 'CREDIT_CARD'
+                          ? 'Outstanding balance'
+                          : 'Current balance',
                       style: TextStyle(
-                        color: _text(context),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                        color: _muted(context),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Icon(Icons.arrow_forward_ios, size: 13, color: _muted(context)),
-              ],
-            ),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        _rupees(account.balance),
+                        style: TextStyle(
+                          color: _text(context),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
+  }
+}
+
+IconData _accountIcon(String type) {
+  switch (type) {
+    case 'CREDIT_CARD':
+      return Icons.credit_card_outlined;
+    case 'CASH':
+      return Icons.payments_outlined;
+    case 'INVESTMENTS':
+      return Icons.trending_up;
+    default:
+      return Icons.account_balance_wallet_outlined;
   }
 }
 
@@ -516,16 +1235,25 @@ class _SummaryCard extends StatelessWidget {
     final isDark = AppTheme.isDark(context);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 14),
       decoration: BoxDecoration(
         gradient: gradient,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: color.withValues(alpha: isDark ? .65 : .30)),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: color.withValues(alpha: .08),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: Row(
         children: [
-          _IconBox(icon: icon, color: color, size: 42),
-          const SizedBox(width: 9),
+          _IconBox(icon: icon, color: color, size: 38),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,7 +1347,7 @@ class _MonthlyOverview extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '$percent%',
+                          data.monthlyBudget > 0 ? '$percent%' : '—',
                           style: TextStyle(
                             color: _text(context),
                             fontSize: 25,
@@ -627,10 +1355,10 @@ class _MonthlyOverview extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'Spent',
+                          data.monthlyBudget > 0 ? 'Spent' : 'No budget',
                           style: TextStyle(
                             color: _secondary(context),
-                            fontSize: 12,
+                            fontSize: 11,
                           ),
                         ),
                       ],
@@ -654,7 +1382,7 @@ class _MonthlyOverview extends StatelessWidget {
                   _BreakdownRow(
                     label: 'Remaining',
                     amount: remaining,
-                    color: AppTheme.transferFor(context),
+                    color: AppTheme.primaryFor(context),
                     showDivider: false,
                   ),
                 ],
@@ -856,7 +1584,7 @@ class _SavingsMetric extends StatelessWidget {
       decoration: BoxDecoration(
         color: isDark
             ? AppTheme.cardElevated.withValues(alpha: .65)
-            : Colors.white.withValues(alpha: .78),
+            : AppTheme.lightCard.withValues(alpha: .78),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: _border(context)),
       ),
@@ -920,7 +1648,7 @@ class _CardSurface extends StatelessWidget {
             ? []
             : [
                 BoxShadow(
-                  color: const Color(0xFF31516A).withValues(alpha: .06),
+                  color: _border(context).withValues(alpha: .28),
                   blurRadius: 14,
                   offset: const Offset(0, 5),
                 ),
@@ -1134,16 +1862,33 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final warningColor = AppTheme.isDark(context)
+        ? AppTheme.warning
+        : AppTheme.lightWarning;
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.warning.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.warning.withValues(alpha: .35)),
+        color: warningColor.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: warningColor.withValues(alpha: .35)),
       ),
-      child: Text(
-        message,
-        style: TextStyle(color: _secondary(context), fontSize: 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: warningColor, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: _text(context),
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1160,33 +1905,39 @@ class _DashboardError extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.cloud_off_outlined,
-              color: _secondary(context),
-              size: 42,
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Could not load your financial overview',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _text(context)),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _secondary(context)),
-            ),
-            const SizedBox(height: 18),
-            FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Try again'),
-            ),
-          ],
+        child: _CardSurface(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _IconBox(
+                icon: Icons.cloud_off_outlined,
+                color: AppTheme.expenseFor(context),
+                size: 54,
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Could not load your financial overview',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _text(context),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _secondary(context), fontSize: 13),
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Try again'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:expense_manager/screens/auth_screen.dart';
+import 'package:expense_manager/screens/account_details_screen.dart';
 import 'package:expense_manager/screens/dashboard_screen.dart';
 import 'package:expense_manager/services/auth_service.dart';
 import 'package:expense_manager/services/dashboard_service.dart';
@@ -69,6 +70,7 @@ void main() {
     'dashboard shows loaded account totals and navigates to accounts',
     (tester) async {
       String? selectedSection;
+      DashboardAccount? selectedAccount;
       await tester.binding.setSurfaceSize(const Size(1200, 900));
       await tester.pumpWidget(
         MaterialApp(
@@ -77,6 +79,7 @@ void main() {
             body: DashboardScreen(
               userName: 'Taylor',
               onNavigate: (section) => selectedSection = section,
+              onAccountSelected: (account) => selectedAccount = account,
               loadOverview: () async => const DashboardOverview(
                 totalBalance: 12450,
                 monthlyIncome: 3000,
@@ -107,8 +110,8 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(find.text('Welcome back, Taylor'), findsOneWidget);
-      expect(find.text('Income this month'), findsOneWidget);
-      expect(find.text('Expenses this month'), findsOneWidget);
+      expect(find.text('Income'), findsWidgets);
+      expect(find.text('Expenses'), findsWidgets);
       await tester.tap(find.text('Manage accounts'));
       expect(selectedSection, 'Accounts');
       final dashboardList = find.descendant(
@@ -118,10 +121,62 @@ void main() {
       await tester.drag(dashboardList.first, const Offset(0, -900));
       await tester.pumpAndSettle();
       expect(find.text('Everyday account'), findsOneWidget);
+      await tester.tap(find.text('Everyday account'));
+      expect(selectedAccount?.id, 'account-1');
 
       await tester.binding.setSurfaceSize(null);
     },
   );
+
+  testWidgets('account details page shows selected account transactions', (
+    tester,
+  ) async {
+    String? selectedSection;
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 760));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: AccountDetailsScreen(
+            account: const DashboardAccount(
+              id: 'account-1',
+              name: 'Long Everyday account name',
+              type: 'BANK',
+              balance: 1234567890,
+              monthlyIncome: 12345678,
+              monthlyExpenses: 9876543,
+            ),
+            onBack: () {},
+            onNavigate: (section) => selectedSection = section,
+            loadTransactions: (accountId) async {
+              expect(accountId, 'account-1');
+              return [
+                AccountTransaction(
+                  id: 'transaction-1',
+                  type: 'expense',
+                  amount: 987654321,
+                  date: DateTime(2026, 12, 10, 12),
+                  description: 'Grocery shop',
+                ),
+              ];
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Long Everyday account name'), findsOneWidget);
+    expect(find.text('Transactions'), findsOneWidget);
+    await tester.ensureVisible(find.text('Grocery shop'));
+    expect(find.text('Grocery shop'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Analytics'));
+    await tester.tap(find.text('Analytics'));
+    expect(selectedSection, 'Reports');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('dashboard cards fit a narrow mobile screen', (tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));

@@ -1,4 +1,3 @@
-
 import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
@@ -71,10 +70,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     if (_error != null && overview == null) {
-      return _DashboardError(
-        message: _error!,
-        onRetry: _loadOverview,
-      );
+      return _DashboardError(message: _error!, onRetry: _loadOverview);
     }
 
     final data = overview!;
@@ -86,8 +82,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final horizontalPadding =
-              constraints.maxWidth < 400 ? 16.0 : 20.0;
+          final horizontalPadding = constraints.maxWidth < 400 ? 16.0 : 20.0;
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -105,6 +100,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 data: data,
                 onManage: () => widget.onNavigate('Accounts'),
               ),
+              const SizedBox(height: 12),
+
+              _MonthSummary(data: data),
               const SizedBox(height: 24),
 
               _AccountsSection(
@@ -112,15 +110,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onOpen: () => widget.onNavigate('Accounts'),
               ),
               const SizedBox(height: 24),
-
-              _SectionTitle(
-                title: 'This Month',
-                trailing: DateFormat('MMM yyyy').format(DateTime.now()),
-              ),
-              const SizedBox(height: 12),
-
-              _MonthSummary(data: data),
-              const SizedBox(height: 16),
 
               _MonthlyOverview(
                 data: data,
@@ -181,9 +170,7 @@ class _Welcome extends StatelessWidget {
             children: [
               TextSpan(
                 text: name.isEmpty ? 'there' : name,
-                style: TextStyle(
-                  color: AppTheme.primaryFor(context),
-                ),
+                style: TextStyle(color: AppTheme.primaryFor(context)),
               ),
             ],
           ),
@@ -191,10 +178,7 @@ class _Welcome extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           'A clear view of your money this month.',
-          style: TextStyle(
-            color: _secondary(context),
-            fontSize: 14,
-          ),
+          style: TextStyle(color: _secondary(context), fontSize: 14),
         ),
       ],
     );
@@ -206,10 +190,7 @@ class _Welcome extends StatelessWidget {
 // ============================================================
 
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({
-    required this.data,
-    required this.onManage,
-  });
+  const _BalanceCard({required this.data, required this.onManage});
 
   final DashboardOverview data;
   final VoidCallback onManage;
@@ -230,9 +211,7 @@ class _BalanceCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primary.withValues(
-              alpha: isDark ? .16 : .12,
-            ),
+            color: AppTheme.primary.withValues(alpha: isDark ? .16 : .12),
             blurRadius: isDark ? 22 : 18,
             offset: const Offset(0, 7),
           ),
@@ -244,9 +223,7 @@ class _BalanceCard extends StatelessWidget {
             right: -25,
             top: -25,
             child: _WaveDecoration(
-              color: Colors.white.withValues(
-                alpha: isDark ? .12 : .10,
-              ),
+              color: Colors.white.withValues(alpha: isDark ? .12 : .10),
             ),
           ),
           Column(
@@ -306,9 +283,7 @@ class _BalanceCard extends StatelessWidget {
                 label: const Text('Manage accounts'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
-                  side: BorderSide(
-                    color: Colors.white.withValues(alpha: .65),
-                  ),
+                  side: BorderSide(color: Colors.white.withValues(alpha: .65)),
                   backgroundColor: Colors.white.withValues(alpha: .10),
                   minimumSize: const Size.fromHeight(46),
                   shape: RoundedRectangleBorder(
@@ -329,10 +304,7 @@ class _BalanceCard extends StatelessWidget {
 // ============================================================
 
 class _AccountsSection extends StatelessWidget {
-  const _AccountsSection({
-    required this.accounts,
-    required this.onOpen,
-  });
+  const _AccountsSection({required this.accounts, required this.onOpen});
 
   final List<DashboardAccount> accounts;
   final VoidCallback onOpen;
@@ -374,20 +346,13 @@ class _AccountsSection extends StatelessWidget {
             ),
           )
         else
-          SizedBox(
-            height: 125,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: accounts.length,
-              separatorBuilder: (_, index) =>
-                  const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                return _AccountCard(
-                  account: accounts[index],
-                  onTap: onOpen,
-                );
-              },
-            ),
+          Column(
+            children: [
+              for (var index = 0; index < accounts.length; index++) ...[
+                if (index > 0) const SizedBox(height: 10),
+                _AccountCard(account: accounts[index], onTap: onOpen),
+              ],
+            ],
           ),
       ],
     );
@@ -395,10 +360,7 @@ class _AccountsSection extends StatelessWidget {
 }
 
 class _AccountCard extends StatelessWidget {
-  const _AccountCard({
-    required this.account,
-    required this.onTap,
-  });
+  const _AccountCard({required this.account, required this.onTap});
 
   final DashboardAccount account;
   final VoidCallback onTap;
@@ -408,7 +370,7 @@ class _AccountCard extends StatelessWidget {
     final isCreditCard = account.type == 'CREDIT_CARD';
 
     return SizedBox(
-      width: 190,
+      width: double.infinity,
       child: Material(
         color: _surface(context),
         borderRadius: BorderRadius.circular(17),
@@ -416,72 +378,66 @@ class _AccountCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(17),
           child: Container(
-            padding: const EdgeInsets.all(13),
+            constraints: const BoxConstraints(minHeight: 82),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
             decoration: BoxDecoration(
               gradient: AppTheme.cardGradientFor(context),
               borderRadius: BorderRadius.circular(17),
               border: Border.all(color: _border(context)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    _IconBox(
-                      icon: isCreditCard
-                          ? Icons.credit_card_outlined
-                          : Icons.account_balance_wallet_outlined,
-                      color: AppTheme.primaryFor(context),
-                      size: 38,
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: 13,
-                      color: _muted(context),
-                    ),
-                  ],
+                _IconBox(
+                  icon: isCreditCard
+                      ? Icons.credit_card_outlined
+                      : Icons.account_balance_wallet_outlined,
+                  color: AppTheme.primaryFor(context),
+                  size: 44,
                 ),
-                const Spacer(),
-                Text(
-                  account.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _text(context),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _accountTypeLabel(account.type),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        account.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: _muted(context),
-                          fontSize: 11,
+                          color: _text(context),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
                         ),
                       ),
-                    ),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          _rupees(account.balance),
-                          style: TextStyle(
-                            color: _text(context),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _accountTypeLabel(account.type),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: _muted(context), fontSize: 12),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      _rupees(account.balance),
+                      style: TextStyle(
+                        color: _text(context),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.arrow_forward_ios, size: 13, color: _muted(context)),
               ],
             ),
           ),
@@ -560,24 +516,15 @@ class _SummaryCard extends StatelessWidget {
     final isDark = AppTheme.isDark(context);
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 11,
-        vertical: 15,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 15),
       decoration: BoxDecoration(
         gradient: gradient,
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(
-          color: color.withValues(alpha: isDark ? .65 : .30),
-        ),
+        border: Border.all(color: color.withValues(alpha: isDark ? .65 : .30)),
       ),
       child: Row(
         children: [
-          _IconBox(
-            icon: icon,
-            color: color,
-            size: 42,
-          ),
+          _IconBox(icon: icon, color: color, size: 42),
           const SizedBox(width: 9),
           Expanded(
             child: Column(
@@ -621,10 +568,7 @@ class _SummaryCard extends StatelessWidget {
 // ============================================================
 
 class _MonthlyOverview extends StatelessWidget {
-  const _MonthlyOverview({
-    required this.data,
-    required this.onDetails,
-  });
+  const _MonthlyOverview({required this.data, required this.onDetails});
 
   final DashboardOverview data;
   final VoidCallback onDetails;
@@ -634,17 +578,16 @@ class _MonthlyOverview extends StatelessWidget {
     final ratio = data.monthlyBudget <= 0
         ? 0.0
         : (data.monthlyExpenses / data.monthlyBudget)
-            .clamp(0.0, 1.0)
-            .toDouble();
+              .clamp(0.0, 1.0)
+              .toDouble();
 
     final percent = data.monthlyBudget <= 0
         ? 0
         : (data.monthlyExpenses / data.monthlyBudget * 100).round();
 
-    final remaining = math.max(
-      0,
-      data.monthlyBudget - data.monthlyExpenses,
-    ).toDouble();
+    final remaining = math
+        .max(0, data.monthlyBudget - data.monthlyExpenses)
+        .toDouble();
 
     final isDark = AppTheme.isDark(context);
 
@@ -660,9 +603,7 @@ class _MonthlyOverview extends StatelessWidget {
           const SizedBox(height: 20),
           LayoutBuilder(
             builder: (context, constraints) {
-              final chartSize = constraints.maxWidth < 350
-                  ? 112.0
-                  : 132.0;
+              final chartSize = constraints.maxWidth < 350 ? 112.0 : 132.0;
 
               final chart = SizedBox(
                 width: chartSize,
@@ -671,9 +612,7 @@ class _MonthlyOverview extends StatelessWidget {
                   painter: _DonutPainter(
                     progress: ratio,
                     color: AppTheme.primaryFor(context),
-                    track: isDark
-                        ? AppTheme.border
-                        : AppTheme.lightBorder,
+                    track: isDark ? AppTheme.border : AppTheme.lightBorder,
                   ),
                   child: Center(
                     child: Column(
@@ -723,20 +662,10 @@ class _MonthlyOverview extends StatelessWidget {
 
               return Row(
                 children: [
-                  Expanded(
-                    flex: 4,
-                    child: Center(child: chart),
-                  ),
-                  Container(
-                    width: 1,
-                    height: 120,
-                    color: _border(context),
-                  ),
+                  Expanded(flex: 4, child: Center(child: chart)),
+                  Container(width: 1, height: 120, color: _border(context)),
                   const SizedBox(width: 12),
-                  Expanded(
-                    flex: 6,
-                    child: rows,
-                  ),
+                  Expanded(flex: 6, child: rows),
                 ],
               );
             },
@@ -766,9 +695,7 @@ class _BreakdownRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 11),
       decoration: BoxDecoration(
         border: showDivider
-            ? Border(
-                bottom: BorderSide(color: _border(context)),
-              )
+            ? Border(bottom: BorderSide(color: _border(context)))
             : null,
       ),
       child: Row(
@@ -776,19 +703,13 @@ class _BreakdownRow extends StatelessWidget {
           Container(
             width: 9,
             height: 9,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                color: _secondary(context),
-                fontSize: 12,
-              ),
+              style: TextStyle(color: _secondary(context), fontSize: 12),
             ),
           ),
           Flexible(
@@ -815,10 +736,7 @@ class _BreakdownRow extends StatelessWidget {
 // ============================================================
 
 class _SavingsCard extends StatelessWidget {
-  const _SavingsCard({
-    required this.data,
-    required this.onManage,
-  });
+  const _SavingsCard({required this.data, required this.onManage});
 
   final DashboardOverview data;
   final VoidCallback onManage;
@@ -859,9 +777,7 @@ class _SavingsCard extends StatelessWidget {
             children: [
               _IconBox(
                 icon: Icons.savings_outlined,
-                color: isDark
-                    ? AppTheme.primaryBright
-                    : AppTheme.primaryDark,
+                color: isDark ? AppTheme.primaryBright : AppTheme.primaryDark,
                 size: 46,
               ),
               const SizedBox(width: 10),
@@ -909,10 +825,7 @@ class _SavingsCard extends StatelessWidget {
                 runSpacing: spacing,
                 children: [
                   for (final metric in metrics)
-                    SizedBox(
-                      width: itemWidth,
-                      child: metric,
-                    ),
+                    SizedBox(width: itemWidth, child: metric),
                 ],
               );
             },
@@ -945,27 +858,18 @@ class _SavingsMetric extends StatelessWidget {
             ? AppTheme.cardElevated.withValues(alpha: .65)
             : Colors.white.withValues(alpha: .78),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: _border(context),
-        ),
+        border: Border.all(color: _border(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color: AppTheme.primaryFor(context),
-            size: 23,
-          ),
+          Icon(icon, color: AppTheme.primaryFor(context), size: 23),
           const SizedBox(height: 10),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: _secondary(context),
-              fontSize: 12,
-            ),
+            style: TextStyle(color: _secondary(context), fontSize: 12),
           ),
           const SizedBox(height: 4),
           FittedBox(
@@ -1075,10 +979,7 @@ class _SectionTitle extends StatelessWidget {
         if (trailing != null)
           Text(
             trailing!,
-            style: TextStyle(
-              color: _secondary(context),
-              fontSize: 13,
-            ),
+            style: TextStyle(color: _secondary(context), fontSize: 13),
           ),
       ],
     );
@@ -1107,15 +1008,9 @@ class _IconBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: background ?? color.withValues(alpha: .13),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: color.withValues(alpha: .12),
-        ),
+        border: Border.all(color: color.withValues(alpha: .12)),
       ),
-      child: Icon(
-        icon,
-        color: color,
-        size: size * .52,
-      ),
+      child: Icon(icon, color: color, size: size * .52),
     );
   }
 }
@@ -1244,26 +1139,18 @@ class _Notice extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.warning.withValues(alpha: .12),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppTheme.warning.withValues(alpha: .35),
-        ),
+        border: Border.all(color: AppTheme.warning.withValues(alpha: .35)),
       ),
       child: Text(
         message,
-        style: TextStyle(
-          color: _secondary(context),
-          fontSize: 13,
-        ),
+        style: TextStyle(color: _secondary(context), fontSize: 13),
       ),
     );
   }
 }
 
 class _DashboardError extends StatelessWidget {
-  const _DashboardError({
-    required this.message,
-    required this.onRetry,
-  });
+  const _DashboardError({required this.message, required this.onRetry});
 
   final String message;
   final VoidCallback onRetry;
@@ -1331,9 +1218,7 @@ Color _surface(BuildContext context) {
 }
 
 Color _border(BuildContext context) {
-  return AppTheme.isDark(context)
-      ? AppTheme.border
-      : AppTheme.lightBorder;
+  return AppTheme.isDark(context) ? AppTheme.border : AppTheme.lightBorder;
 }
 
 // ============================================================

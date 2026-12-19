@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { API_URL } from './utils/constants';
 import './App.css';
 
 const Login = lazy(() => import('./pages/auth/Login'));
@@ -35,11 +36,88 @@ const PublicRoute = ({ children }) => {
 
 function App() {
   const theme = useSelector((state) => state.ui.theme);
+  const [connectionStatus, setConnectionStatus] = useState('connecting');
+  const connectionAttempt = useRef(null);
+
+  const checkBackendConnection = useCallback(async () => {
+    connectionAttempt.current?.abort();
+
+    const controller = new AbortController();
+    let timedOut = false;
+    connectionAttempt.current = controller;
+    setConnectionStatus('connecting');
+
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 90000);
+
+    try {
+      const response = await fetch(`${API_URL}/health`, { signal: controller.signal });
+      if (!response.ok) {
+        throw new Error(`Backend health check failed with status ${response.status}`);
+      }
+
+      const health = await response.json();
+      if (health.success !== true) {
+        throw new Error('Backend health check returned an unsuccessful response');
+      }
+
+      if (connectionAttempt.current !== controller || controller.signal.aborted) return;
+      setConnectionStatus('connected');
+    } catch {
+      if (connectionAttempt.current !== controller) return;
+      if (controller.signal.aborted && !timedOut) return;
+      setConnectionStatus('failed');
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.style.colorScheme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    checkBackendConnection();
+    return () => connectionAttempt.current?.abort();
+  }, [checkBackendConnection]);
+
+  if (connectionStatus !== 'connected') {
+    const isConnecting = connectionStatus === 'connecting';
+
+    return (
+      <main className='connection-screen min-h-screen bg-gradient-to-br from-primary-50 via-white to-background flex items-center justify-center p-4'>
+        <div className='w-full max-w-md'>
+          <div className='text-center mb-8'>
+            <h1 className='text-4xl font-bold text-primary-600 mb-2'>Expense Manager</h1>
+            <p className='text-gray-600'>Manage your finances with ease</p>
+          </div>
+
+          <section className='card fade-in text-center' aria-live='polite'>
+            {isConnecting ? (
+              <>
+                <div className='spinner connection-spinner' aria-hidden='true' />
+                <h2 className='text-2xl font-bold text-gray-900 mb-3'>Connecting to server</h2>
+                <p className='text-gray-600'>Please wait while we connect to the backend.</p>
+              </>
+            ) : (
+              <>
+                <h2 className='text-2xl font-bold text-gray-900 mb-3'>Connection failed</h2>
+                <p className='text-gray-600 mb-6'>
+                  We couldn&apos;t connect to the server. Check your connection and try again.
+                </p>
+                <button type='button' className='btn btn-primary' onClick={checkBackendConnection}>
+                  Retry
+                </button>
+              </>
+            )}
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <BrowserRouter>

@@ -50,7 +50,7 @@ function App() {
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 10000);
+    }, 90000);
 
     try {
       const response = await fetch(`${API_URL}/health`, { signal: controller.signal });

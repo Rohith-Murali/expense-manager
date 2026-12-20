@@ -66,6 +66,33 @@ void main() {
     );
   });
 
+  testWidgets('auth forms fit narrow mobile screens in both themes', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: AuthScreen(
+            key: ValueKey(theme.brightness),
+            onAuthenticated: (_) {},
+            onToggleTheme: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Create one now'));
+      await tester.tap(find.text('Create one now'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
     'dashboard shows loaded account totals and navigates to accounts',
     (tester) async {

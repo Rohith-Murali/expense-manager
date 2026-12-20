@@ -1,11 +1,14 @@
 import 'package:expense_manager/screens/auth_screen.dart';
+import 'package:expense_manager/screens/all_transactions_screen.dart';
 import 'package:expense_manager/screens/account_details_screen.dart';
 import 'package:expense_manager/screens/dashboard_screen.dart';
 import 'package:expense_manager/services/auth_service.dart';
 import 'package:expense_manager/services/dashboard_service.dart';
 import 'package:expense_manager/theme/app_theme.dart';
 import 'package:expense_manager/widgets/app_layout.dart';
+import 'package:expense_manager/widgets/transaction_card.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -161,19 +164,21 @@ void main() {
     String? selectedSection;
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(320, 760));
+    final loadedRanges = <DateTimeRange>[];
     const account = DashboardAccount(
       id: 'account-1',
       name: 'Long Everyday account name',
       type: 'BANK',
       balance: 1234567890,
-      monthlyIncome: 12345678,
-      monthlyExpenses: 9876543,
+      monthlyIncome: 5000,
+      monthlyExpenses: 2000,
+      monthlyBudget: 5000,
     );
     final transaction = AccountTransaction(
       id: 'transaction-1',
       type: 'expense',
       amount: 520,
-      date: DateTime(2026, 12, 10, 12),
+      date: DateTime.now(),
       description: 'Lunch at Zaatar with family after a long afternoon walk',
       category: 'Food & Dining',
       categoryIcon: 'food',
@@ -190,10 +195,25 @@ void main() {
           account: account,
           onBack: () {},
           onNavigate: (section) => selectedSection = section,
-          loadTransactions: (accountId) async {
-            expect(accountId, 'account-1');
-            return [transaction];
-          },
+          loadTransactions:
+              (accountId, {DateTime? startDate, DateTime? endDate}) async {
+                expect(accountId, 'account-1');
+                expect(startDate, isNotNull);
+                expect(endDate, isNotNull);
+                loadedRanges.add(
+                  DateTimeRange(start: startDate!, end: endDate!),
+                );
+                return [transaction];
+              },
+          loadSummary:
+              (accountId, {required startDate, required endDate}) async {
+                expect(accountId, 'account-1');
+                expect(startDate.isBefore(endDate), isTrue);
+                return const AccountTransactionSummary(
+                  income: 1000,
+                  expenses: 520,
+                );
+              },
         ),
       ),
     );
@@ -202,7 +222,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Long Everyday account name'), findsOneWidget);
-    expect(find.text('Transactions'), findsOneWidget);
+    expect(find.text('Recent transactions'), findsOneWidget);
+    expect(find.text('Monthly budget'), findsOneWidget);
+    expect(find.text('Total budget'), findsOneWidget);
+    expect(find.text('Spent'), findsOneWidget);
+    expect(find.text('Remaining'), findsOneWidget);
+    expect(find.text('₹5,000.00'), findsOneWidget);
+    expect(find.text('₹2,000.00'), findsOneWidget);
+    expect(find.text('₹3,000.00'), findsOneWidget);
+    expect(
+      find.text(DateFormat('MMMM yyyy', 'en_IN').format(DateTime.now())),
+      findsWidgets,
+    );
+    expect(find.text('Monthly'), findsOneWidget);
+    await tester.tap(find.text('Weekly'));
+    await tester.pumpAndSettle();
+    expect(find.text('Income this week'), findsOneWidget);
+    expect(loadedRanges.last.start.weekday, DateTime.monday);
+    expect(loadedRanges.last.end.difference(loadedRanges.last.start).inDays, 6);
+    await tester.tap(find.text('Yearly'));
+    await tester.pumpAndSettle();
+    expect(find.text('${DateTime.now().year}'), findsOneWidget);
+    await tester.tap(find.text('Monthly'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.text('Lunch at Zaatar with family after a long afternoon walk'),
     );
@@ -236,6 +278,128 @@ void main() {
     expect(find.text('Credit Card'), findsNothing);
     expect(find.byTooltip('Credit Card'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('all transactions search and filters apply to loaded rows', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    const account = DashboardAccount(
+      id: 'account-1',
+      name: 'Everyday account',
+      type: 'BANK',
+      balance: 1000,
+    );
+    final transactions = [
+      AccountTransaction(
+        id: 'food',
+        type: 'expense',
+        amount: 25,
+        date: DateTime(2025, 1, 2, 10),
+        description: 'Lunch',
+        category: 'Food',
+        subcategory: 'Dining',
+        paymentType: 'UPI',
+        balanceAfter: 975,
+      ),
+      AccountTransaction(
+        id: 'income',
+        type: 'income',
+        amount: 200,
+        date: DateTime(2025, 1, 2, 9),
+        description: 'Salary',
+        category: 'Salary',
+        paymentType: 'Bank transfer',
+        balanceAfter: 1200,
+      ),
+      AccountTransaction(
+        id: 'transfer',
+        type: 'transfer-in',
+        amount: 75,
+        date: DateTime(2025, 1, 1),
+        description: 'Transfer in',
+        category: 'Transfer',
+        paymentType: 'Bank transfer',
+        balanceAfter: 1275,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AllTransactionsScreen(
+          account: account,
+          loadTransactions: (accountId) async {
+            expect(accountId, account.id);
+            return transactions;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('3 transactions found'), findsOneWidget);
+    expect(find.text('Thursday, 2 Jan 2025'), findsOneWidget);
+    expect(find.text('Wednesday, 1 Jan 2025'), findsOneWidget);
+    expect(find.byType(Divider), findsNWidgets(2));
+    expect(
+      tester.widget<TransactionCard>(find.byType(TransactionCard).first).dense,
+      isTrue,
+    );
+    final amountFinder = find.byWidgetPredicate(
+      (widget) => widget is Text && (widget.data?.contains('₹200.00') ?? false),
+    );
+    expect(tester.widget<Text>(amountFinder).style?.fontSize, 12);
+    expect(
+      tester
+          .widget<TransactionCard>(find.byType(TransactionCard).first)
+          .transaction
+          .id,
+      'food',
+    );
+
+    await tester.enterText(find.byType(TextField).first, 'salary');
+    await tester.pumpAndSettle();
+    expect(find.text('1 transactions found'), findsOneWidget);
+    expect(find.text('Salary'), findsWidgets);
+    expect(find.text('Lunch'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Highest amount').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TransactionCard>(find.byType(TransactionCard).first)
+          .transaction
+          .id,
+      'income',
+    );
+
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter transactions'), findsOneWidget);
+    expect(
+      find.byType(DropdownButtonFormField<String>),
+      findsAtLeastNWidgets(2),
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expense').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Apply filters'));
+    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 transactions found'), findsOneWidget);
+    expect(
+      tester
+          .widget<TransactionCard>(find.byType(TransactionCard).first)
+          .transaction
+          .id,
+      'food',
+    );
   });
 
   testWidgets('dashboard cards fit a narrow mobile screen', (tester) async {

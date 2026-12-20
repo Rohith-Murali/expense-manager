@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
+import 'all_transactions_screen.dart';
+
+enum _AccountPeriod { weekly, monthly, yearly }
 
 class AccountDetailsScreen extends StatefulWidget {
   const AccountDetailsScreen({
@@ -10,14 +13,25 @@ class AccountDetailsScreen extends StatefulWidget {
     required this.onBack,
     required this.onNavigate,
     this.loadTransactions,
+    this.loadSummary,
     super.key,
   });
 
   final DashboardAccount account;
   final VoidCallback onBack;
   final ValueChanged<String> onNavigate;
-  final Future<List<AccountTransaction>> Function(String accountId)?
+  final Future<List<AccountTransaction>> Function(
+    String accountId, {
+    DateTime? startDate,
+    DateTime? endDate,
+  })?
   loadTransactions;
+  final Future<AccountTransactionSummary> Function(
+    String accountId, {
+    required DateTime startDate,
+    required DateTime endDate,
+  })?
+  loadSummary;
 
   @override
   State<AccountDetailsScreen> createState() => _AccountDetailsScreenState();
@@ -25,26 +39,41 @@ class AccountDetailsScreen extends StatefulWidget {
 
 class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
   List<AccountTransaction>? _transactions;
+  AccountTransactionSummary? _summary;
   String? _error;
+  String? _summaryError;
   bool _isLoading = true;
+  bool _isSummaryLoading = true;
+  _AccountPeriod _period = _AccountPeriod.monthly;
+  DateTime _periodDate = DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _loadTransactions();
+    _loadSummary();
   }
 
   Future<void> _loadTransactions() async {
+    final range = _periodRange;
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
     try {
-      final loader =
-          widget.loadTransactions ??
-          DashboardService.instance.loadAccountTransactions;
-      final transactions = await loader(widget.account.id);
+      final transactions = widget.loadTransactions != null
+          ? await widget.loadTransactions!(
+              widget.account.id,
+              startDate: range.start,
+              endDate: range.end,
+            )
+          : await DashboardService.instance.loadAccountTransactions(
+              widget.account.id,
+              startDate: range.start,
+              endDate: range.end,
+              limit: 1000,
+            );
       if (!mounted) return;
       setState(() {
         _transactions = transactions;
@@ -59,10 +88,215 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
     }
   }
 
+  Future<void> _loadSummary() async {
+    final range = _periodRange;
+    setState(() {
+      _isSummaryLoading = true;
+      _summaryError = null;
+    });
+
+    try {
+      final summary = widget.loadSummary != null
+          ? await widget.loadSummary!(
+              widget.account.id,
+              startDate: range.start,
+              endDate: range.end,
+            )
+          : await DashboardService.instance.loadAccountTransactionSummary(
+              widget.account.id,
+              startDate: range.start,
+              endDate: range.end,
+            );
+      if (!mounted) return;
+      setState(() => _summary = summary);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _summaryError = error.toString());
+    } finally {
+      if (mounted) setState(() => _isSummaryLoading = false);
+    }
+  }
+
+  DateTimeRange get _periodRange {
+    switch (_period) {
+      case _AccountPeriod.weekly:
+        final date = DateTime(
+          _periodDate.year,
+          _periodDate.month,
+          _periodDate.day,
+        );
+        final start = date.subtract(Duration(days: date.weekday - 1));
+        return DateTimeRange(
+          start: start,
+          end: start
+              .add(const Duration(days: 7))
+              .subtract(const Duration(milliseconds: 1)),
+        );
+      case _AccountPeriod.monthly:
+        final start = DateTime(_periodDate.year, _periodDate.month);
+        final end = DateTime(
+          _periodDate.year,
+          _periodDate.month + 1,
+        ).subtract(const Duration(milliseconds: 1));
+        return DateTimeRange(start: start, end: end);
+      case _AccountPeriod.yearly:
+        final start = DateTime(_periodDate.year);
+        final end = DateTime(_periodDate.year + 1)
+            .subtract(const Duration(milliseconds: 1));
+        return DateTimeRange(start: start, end: end);
+    }
+  }
+
+  String get _periodLabel {
+    switch (_period) {
+      case _AccountPeriod.weekly:
+        final range = _periodRange;
+        return '${DateFormat('d MMM').format(range.start)} – '
+            '${DateFormat('d MMM yyyy').format(range.end)}';
+      case _AccountPeriod.monthly:
+        return DateFormat('MMMM yyyy', 'en_IN').format(_periodDate);
+      case _AccountPeriod.yearly:
+        return '${_periodDate.year}';
+    }
+  }
+
+  bool get _canMoveForward {
+    final now = DateTime.now();
+    switch (_period) {
+      case _AccountPeriod.weekly:
+        final date = DateTime(now.year, now.month, now.day);
+        final currentWeekStart = date.subtract(
+          Duration(days: date.weekday - 1),
+        );
+        return _periodRange.start.isBefore(currentWeekStart);
+      case _AccountPeriod.monthly:
+        return _periodDate.year < now.year ||
+            (_periodDate.year == now.year && _periodDate.month < now.month);
+      case _AccountPeriod.yearly:
+        return _periodDate.year < now.year;
+    }
+  }
+
+  void _selectPeriod(_AccountPeriod period) {
+    if (_period == period) return;
+    setState(() {
+      _period = period;
+      _transactions = null;
+      _summary = null;
+    });
+    _loadTransactions();
+    _loadSummary();
+  }
+
+  void _movePeriod(int amount) {
+    setState(() {
+      _periodDate = switch (_period) {
+        _AccountPeriod.weekly => DateTime(
+          _periodDate.year,
+          _periodDate.month,
+          _periodDate.day + 7 * amount,
+        ),
+        _AccountPeriod.monthly => DateTime(
+          _periodDate.year,
+          _periodDate.month + amount,
+        ),
+        _AccountPeriod.yearly => DateTime(
+          _periodDate.year + amount,
+          _periodDate.month,
+        ),
+      };
+      _transactions = null;
+      _summary = null;
+    });
+    _loadTransactions();
+    _loadSummary();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final account = widget.account;
+    final range = _periodRange;
+    final periodTransactions =
+        (_transactions ?? [])
+            .where(
+              (transaction) =>
+                  transaction.date != null &&
+                  !transaction.date!.isBefore(range.start) &&
+                  !transaction.date!.isAfter(range.end),
+            )
+            .toList()
+          ..sort((left, right) => right.date!.compareTo(left.date!));
+    final recentTransactions = periodTransactions.take(5).toList();
+    final periodUnit = switch (_period) {
+      _AccountPeriod.weekly => 'week',
+      _AccountPeriod.monthly => 'month',
+      _AccountPeriod.yearly => 'year',
+    };
+    final transactionRows = <Widget>[];
+
+    if (_isLoading && _transactions == null) {
+      transactionRows.add(
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+    if (_error != null && _transactions == null) {
+      transactionRows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _TransactionMessage(
+            message: _error!,
+            actionLabel: 'Try again',
+            onAction: _loadTransactions,
+          ),
+        ),
+      );
+    }
+    if (_transactions != null && periodTransactions.isEmpty && _error == null) {
+      transactionRows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _TransactionMessage(
+            message: 'No transactions recorded for $_periodLabel.',
+          ),
+        ),
+      );
+    }
+    if (_transactions != null && periodTransactions.isNotEmpty) {
+      for (var index = 0; index < recentTransactions.length; index++) {
+        transactionRows.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _TransactionTile(
+              transaction: recentTransactions[index],
+              dense: true,
+            ),
+          ),
+        );
+        if (index < recentTransactions.length - 1) {
+          transactionRows.add(
+            Divider(height: 1, thickness: .7, color: theme.dividerColor),
+          );
+        }
+      }
+    }
+    if (_error != null && _transactions != null) {
+      transactionRows
+        ..add(const SizedBox(height: 12))
+        ..add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _TransactionMessage(
+              message: 'Could not refresh transactions. $_error',
+              actionLabel: 'Retry',
+              onAction: _loadTransactions,
+            ),
+          ),
+        );
+    }
 
     return RefreshIndicator(
       onRefresh: _loadTransactions,
@@ -70,183 +304,196 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
       backgroundColor: theme.colorScheme.surface,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.fromLTRB(0, 16, 0, 28),
         children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _surfaceColor(context),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _borderColor(context)),
-                ),
-                child: IconButton(
-                  tooltip: 'Back to dashboard',
-                  onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ACCOUNT DETAILS',
-                      style: TextStyle(
-                        color: AppTheme.primaryFor(context),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      account.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _textColor(context),
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryFor(context).withValues(alpha: .10),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: AppTheme.primaryFor(context).withValues(alpha: .24),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: _surfaceColor(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _borderColor(context)),
+                  ),
+                  child: IconButton(
+                    tooltip: 'Back to dashboard',
+                    onPressed: widget.onBack,
+                    icon: const Icon(Icons.arrow_back),
                   ),
                 ),
-                child: Text(
-                  _accountTypeLabel(account.type),
-                  style: TextStyle(
-                    color: AppTheme.primaryFor(context),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'ACCOUNT DETAILS',
+                        style: TextStyle(
+                          color: AppTheme.primaryFor(context),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        account.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _textColor(context),
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          _AccountBalanceCard(account: account),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _AccountActionButton(
-                  label: 'Budget',
-                  icon: Icons.account_balance_wallet_outlined,
-                  onPressed: () => widget.onNavigate('Budgets'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _AccountActionButton(
-                  label: 'Analytics',
-                  icon: Icons.bar_chart_outlined,
-                  onPressed: () => widget.onNavigate('Reports'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _AccountActionButton(
-                  label: 'Settings',
-                  icon: Icons.settings_outlined,
-                  onPressed: () => widget.onNavigate('Settings'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Transactions',
-                      style: TextStyle(
-                        color: _textColor(context),
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Recent account activity',
-                      style: TextStyle(
-                        color: _mutedColor(context),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_transactions != null)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
+                    horizontal: 10,
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: _surfaceColor(context),
+                    color: AppTheme.primaryFor(context).withValues(alpha: .10),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: _borderColor(context)),
+                    border: Border.all(
+                      color: AppTheme.primaryFor(context)
+                          .withValues(alpha: .24),
+                    ),
                   ),
                   child: Text(
-                    '${_transactions!.length}',
+                    _accountTypeLabel(account.type),
                     style: TextStyle(
-                      color: _secondaryColor(context),
-                      fontSize: 12,
+                      color: AppTheme.primaryFor(context),
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          if (_isLoading && _transactions == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 44),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_error != null && _transactions == null)
-            _TransactionMessage(
-              message: _error!,
-              actionLabel: 'Try again',
-              onAction: _loadTransactions,
-            )
-          else if (_transactions!.isEmpty)
-            _TransactionMessage(
-              message: 'No transactions have been recorded for this account.',
-            )
-          else
-            for (var index = 0; index < _transactions!.length; index++) ...[
-              if (index > 0) const SizedBox(height: 9),
-              _TransactionTile(transaction: _transactions![index]),
-            ],
-          if (_error != null && _transactions != null) ...[
-            const SizedBox(height: 12),
-            _TransactionMessage(
-              message: 'Could not refresh transactions. ${_error!}',
-              actionLabel: 'Retry',
-              onAction: _loadTransactions,
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _PeriodSelector(
+              period: _period,
+              label: _periodLabel,
+              canMoveForward: _canMoveForward,
+              onSelect: _selectPeriod,
+              onMove: _movePeriod,
+            ),
+          ),
+          if (_summaryError != null) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _TransactionMessage(
+                message: 'Could not load period summary. $_summaryError',
+                actionLabel: 'Retry',
+                onAction: _loadSummary,
+              ),
             ),
           ],
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _AccountBalanceCard(
+              account: account,
+              summary: _summary,
+              periodUnit: periodUnit,
+              isSummaryLoading: _isSummaryLoading,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _AccountBudgetCard(account: account),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _AccountActionButton(
+                    label: 'Budget',
+                    icon: Icons.account_balance_wallet_outlined,
+                    onPressed: () => widget.onNavigate('Budgets'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _AccountActionButton(
+                    label: 'Analytics',
+                    icon: Icons.bar_chart_outlined,
+                    onPressed: () => widget.onNavigate('Reports'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _AccountActionButton(
+                    label: 'Settings',
+                    icon: Icons.settings_outlined,
+                    onPressed: () => widget.onNavigate('Settings'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Recent transactions',
+                        style: TextStyle(
+                          color: _textColor(context),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${periodTransactions.length} in $_periodLabel',
+                        style: TextStyle(
+                          color: _mutedColor(context),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => AllTransactionsScreen(account: account),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.arrow_forward, size: 16),
+                  label: const Text('Show all'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 40),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          ...transactionRows,
         ],
       ),
     );
@@ -254,9 +501,17 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
 }
 
 class _AccountBalanceCard extends StatelessWidget {
-  const _AccountBalanceCard({required this.account});
+  const _AccountBalanceCard({
+    required this.account,
+    required this.summary,
+    required this.periodUnit,
+    required this.isSummaryLoading,
+  });
 
   final DashboardAccount account;
+  final AccountTransactionSummary? summary;
+  final String periodUnit;
+  final bool isSummaryLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -341,9 +596,10 @@ class _AccountBalanceCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _BalanceMetric(
-                  label: 'Income this month',
-                  amount: account.monthlyIncome,
+                  label: 'Income this $periodUnit',
+                  amount: summary?.income,
                   icon: Icons.south_west,
+                  isLoading: isSummaryLoading,
                 ),
               ),
               Container(
@@ -355,9 +611,10 @@ class _AccountBalanceCard extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(left: 14),
                   child: _BalanceMetric(
-                    label: 'Spent this month',
-                    amount: account.monthlyExpenses,
+                    label: 'Spent this $periodUnit',
+                    amount: summary?.expenses,
                     icon: Icons.north_east,
+                    isLoading: isSummaryLoading,
                   ),
                 ),
               ),
@@ -369,16 +626,305 @@ class _AccountBalanceCard extends StatelessWidget {
   }
 }
 
+class _AccountBudgetCard extends StatelessWidget {
+  const _AccountBudgetCard({required this.account});
+
+  final DashboardAccount account;
+
+  @override
+  Widget build(BuildContext context) {
+    final budget = account.monthlyBudget;
+    final spent = account.monthlyExpenses;
+    final hasBudget = budget > 0;
+    final remaining = budget - spent;
+    final progress = hasBudget ? (spent / budget).clamp(0, 1).toDouble() : 0.0;
+    final progressColor = remaining < 0
+        ? AppTheme.expenseFor(context)
+        : AppTheme.primaryFor(context);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: AppTheme.cardGradientFor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Monthly budget',
+                      style: TextStyle(
+                        color: _textColor(context),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      DateFormat('MMMM yyyy', 'en_IN').format(DateTime.now()),
+                      style: TextStyle(
+                        color: _mutedColor(context),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.account_balance_wallet_outlined,
+                color: AppTheme.primaryFor(context),
+                size: 21,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _BudgetMetric(
+                  label: 'Total budget',
+                  value: _currencyFormat.format(budget),
+                  color: _textColor(context),
+                ),
+              ),
+              Expanded(
+                child: _BudgetMetric(
+                  label: 'Spent',
+                  value: _currencyFormat.format(spent),
+                  color: AppTheme.expenseFor(context),
+                ),
+              ),
+              Expanded(
+                child: _BudgetMetric(
+                  label: 'Remaining',
+                  value: hasBudget ? _currencyFormat.format(remaining) : '—',
+                  color: remaining < 0
+                      ? AppTheme.expenseFor(context)
+                      : AppTheme.incomeFor(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: AppTheme.isDark(context)
+                  ? AppTheme.border
+                  : AppTheme.lightBorder,
+              color: progressColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetMetric extends StatelessWidget {
+  const _BudgetMetric({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: _mutedColor(context), fontSize: 10),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeriodSelector extends StatelessWidget {
+  const _PeriodSelector({
+    required this.period,
+    required this.label,
+    required this.canMoveForward,
+    required this.onSelect,
+    required this.onMove,
+  });
+
+  final _AccountPeriod period;
+  final String label;
+  final bool canMoveForward;
+  final ValueChanged<_AccountPeriod> onSelect;
+  final ValueChanged<int> onMove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = AppTheme.primaryFor(context);
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        gradient: AppTheme.cardGradientFor(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _PeriodOption(
+                label: 'Weekly',
+                selected: period == _AccountPeriod.weekly,
+                onTap: () => onSelect(_AccountPeriod.weekly),
+              ),
+              const SizedBox(width: 6),
+              _PeriodOption(
+                label: 'Monthly',
+                selected: period == _AccountPeriod.monthly,
+                onTap: () => onSelect(_AccountPeriod.monthly),
+              ),
+              const SizedBox(width: 6),
+              _PeriodOption(
+                label: 'Yearly',
+                selected: period == _AccountPeriod.yearly,
+                onTap: () => onSelect(_AccountPeriod.yearly),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Previous period',
+                onPressed: () => onMove(-1),
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  foregroundColor: accent,
+                  backgroundColor: theme.colorScheme.surface,
+                  side: BorderSide(color: _borderColor(context)),
+                ),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: _textColor(context),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next period',
+                onPressed: canMoveForward ? () => onMove(1) : null,
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  foregroundColor: accent,
+                  backgroundColor: theme.colorScheme.surface,
+                  side: BorderSide(color: _borderColor(context)),
+                ),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeriodOption extends StatelessWidget {
+  const _PeriodOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppTheme.primaryFor(context);
+    return Expanded(
+      child: Material(
+        color: selected ? accent.withValues(alpha: .14) : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected
+                    ? accent.withValues(alpha: .4)
+                    : Colors.transparent,
+              ),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? accent : _secondaryColor(context),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _BalanceMetric extends StatelessWidget {
   const _BalanceMetric({
     required this.label,
     required this.amount,
     required this.icon,
+    required this.isLoading,
   });
 
   final String label;
-  final double amount;
+  final double? amount;
   final IconData icon;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -400,18 +946,28 @@ class _BalanceMetric extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _currencyFormat.format(amount),
-                  style: const TextStyle(
+              if (isLoading)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
                     color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              else
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    amount == null ? '—' : _currencyFormat.format(amount),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -434,43 +990,25 @@ class _AccountActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = AppTheme.isDark(context);
     return Material(
       color: _surfaceColor(context),
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 72,
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
             gradient: AppTheme.cardGradientFor(context),
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: _borderColor(context)),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: AppTheme.border.withValues(alpha: .18),
-                      blurRadius: 9,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
           ),
-          child: Column(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: .10),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: theme.colorScheme.primary, size: 20),
-              ),
-              const SizedBox(height: 6),
+              Icon(icon, color: theme.colorScheme.primary, size: 17),
+              const SizedBox(width: 5),
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -479,7 +1017,7 @@ class _AccountActionButton extends StatelessWidget {
                     maxLines: 1,
                     style: TextStyle(
                       color: _textColor(context),
-                      fontSize: 12,
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -494,9 +1032,10 @@ class _AccountActionButton extends StatelessWidget {
 }
 
 class _TransactionTile extends StatelessWidget {
-  const _TransactionTile({required this.transaction});
+  const _TransactionTile({required this.transaction, this.dense = false});
 
   final AccountTransaction transaction;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -531,29 +1070,32 @@ class _TransactionTile extends StatelessWidget {
         final iconSize = isCompact ? 38.0 : 44.0;
 
         return Container(
-          decoration: BoxDecoration(
-            gradient: AppTheme.cardGradientFor(context),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _borderColor(context)),
-            boxShadow: [
-              BoxShadow(
-                color: Theme.of(context).colorScheme.shadow
-                    .withValues(alpha: AppTheme.isDark(context) ? .16 : .06),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
+          decoration: dense
+              ? null
+              : BoxDecoration(
+                  gradient: AppTheme.cardGradientFor(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: _borderColor(context)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Theme.of(context).colorScheme.shadow.withValues(
+                        alpha: AppTheme.isDark(context) ? .16 : .06,
+                      ),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(15),
             child: Row(
               children: [
-                Container(width: 4, color: color),
+                if (!dense) Container(width: 4, color: color),
                 Expanded(
                   child: Padding(
                     padding: EdgeInsets.symmetric(
-                      horizontal: isCompact ? 8 : 12,
-                      vertical: 12,
+                      horizontal: dense ? 0 : (isCompact ? 8 : 12),
+                      vertical: dense ? 8 : 12,
                     ),
                     child: Row(
                       children: [
@@ -645,7 +1187,9 @@ class _TransactionTile extends StatelessWidget {
                                   '$amountPrefix${_currencyFormat.format(transaction.amount)}',
                                   style: TextStyle(
                                     color: color,
-                                    fontSize: isCompact ? 13 : 15,
+                                    fontSize: dense
+                                        ? 12
+                                        : (isCompact ? 13 : 15),
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),

@@ -61,6 +61,16 @@ class AccountTransaction {
   final String? paymentTypeIcon;
 }
 
+class AccountTransactionSummary {
+  const AccountTransactionSummary({
+    required this.income,
+    required this.expenses,
+  });
+
+  final double income;
+  final double expenses;
+}
+
 class DashboardObligation {
   const DashboardObligation({
     required this.title,
@@ -136,11 +146,25 @@ class DashboardService {
   static final instance = DashboardService._();
 
   Future<List<AccountTransaction>> loadAccountTransactions(
-    String accountId,
-  ) async {
+    String accountId, {
+    DateTime? startDate,
+    DateTime? endDate,
+    int limit = 1000,
+  }) async {
+    final queryParameters = <String, String>{
+      'limit': '$limit',
+      'includeBalanceAfter': 'true',
+    };
+    if (startDate != null) {
+      queryParameters['startDate'] = startDate.toUtc().toIso8601String();
+    }
+    if (endDate != null) {
+      queryParameters['endDate'] = endDate.toUtc().toIso8601String();
+    }
+
     final response = await AuthService.instance.getData(
       '/account/$accountId/transactions',
-      queryParameters: const {'limit': '100', 'includeBalanceAfter': 'true'},
+      queryParameters: queryParameters,
     );
     if (response is! List) {
       throw const DashboardDataException(
@@ -213,6 +237,27 @@ class DashboardService {
             : null,
       );
     }).toList();
+  }
+
+  Future<AccountTransactionSummary> loadAccountTransactionSummary(
+    String accountId, {
+    required DateTime startDate,
+    required DateTime endDate,
+  }) async {
+    final response = await AuthService.instance.getData(
+      '/account/$accountId/transactions/stats',
+      queryParameters: {
+        'startDate': startDate.toUtc().toIso8601String(),
+        'endDate': endDate.toUtc().toIso8601String(),
+      },
+    );
+    final stats = _map(response, 'Account transaction summary');
+    final income = _map(stats['income'], 'Account income summary');
+    final expenses = _map(stats['expense'], 'Account expense summary');
+    return AccountTransactionSummary(
+      income: _number(income['total']),
+      expenses: _number(expenses['total']),
+    );
   }
 
   Future<DashboardOverview> loadOverview() async {

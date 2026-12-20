@@ -161,47 +161,80 @@ void main() {
     String? selectedSection;
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(320, 760));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: Scaffold(
-          body: AccountDetailsScreen(
-            account: const DashboardAccount(
-              id: 'account-1',
-              name: 'Long Everyday account name',
-              type: 'BANK',
-              balance: 1234567890,
-              monthlyIncome: 12345678,
-              monthlyExpenses: 9876543,
-            ),
-            onBack: () {},
-            onNavigate: (section) => selectedSection = section,
-            loadTransactions: (accountId) async {
-              expect(accountId, 'account-1');
-              return [
-                AccountTransaction(
-                  id: 'transaction-1',
-                  type: 'expense',
-                  amount: 987654321,
-                  date: DateTime(2026, 12, 10, 12),
-                  description: 'Grocery shop',
-                ),
-              ];
-            },
-          ),
+    const account = DashboardAccount(
+      id: 'account-1',
+      name: 'Long Everyday account name',
+      type: 'BANK',
+      balance: 1234567890,
+      monthlyIncome: 12345678,
+      monthlyExpenses: 9876543,
+    );
+    final transaction = AccountTransaction(
+      id: 'transaction-1',
+      type: 'expense',
+      amount: 520,
+      date: DateTime(2026, 12, 10, 12),
+      description: 'Lunch at Zaatar with family after a long afternoon walk',
+      category: 'Food & Dining',
+      categoryIcon: 'food',
+      subcategory: 'Restaurants and dining out',
+      paymentType: 'Credit Card',
+      paymentTypeIcon: 'card',
+      balanceAfter: 123456,
+    );
+
+    Widget buildScreen(ThemeData theme) => MaterialApp(
+      theme: theme,
+      home: Scaffold(
+        body: AccountDetailsScreen(
+          account: account,
+          onBack: () {},
+          onNavigate: (section) => selectedSection = section,
+          loadTransactions: (accountId) async {
+            expect(accountId, 'account-1');
+            return [transaction];
+          },
         ),
       ),
     );
+
+    await tester.pumpWidget(buildScreen(AppTheme.light));
     await tester.pumpAndSettle();
 
     expect(find.text('Long Everyday account name'), findsOneWidget);
     expect(find.text('Transactions'), findsOneWidget);
-    await tester.ensureVisible(find.text('Grocery shop'));
-    expect(find.text('Grocery shop'), findsOneWidget);
+    await tester.ensureVisible(
+      find.text('Lunch at Zaatar with family after a long afternoon walk'),
+    );
+    await tester.ensureVisible(find.byIcon(Icons.restaurant_menu));
+    expect(find.byIcon(Icons.restaurant_menu), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText &&
+            widget.text.toPlainText().contains('Restaurants'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Credit Card'), findsOneWidget);
+    expect(find.text('Dec 10'), findsNothing);
+    expect(
+      tester.widget<Text>(find.textContaining('Bal:')).data,
+      contains('1,23,456'),
+    );
 
     await tester.ensureVisible(find.text('Analytics'));
     await tester.tap(find.text('Analytics'));
     expect(selectedSection, 'Reports');
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(buildScreen(AppTheme.dark));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text('Lunch at Zaatar with family after a long afternoon walk'),
+    );
+    expect(find.text('Credit Card'), findsNothing);
+    expect(find.byTooltip('Credit Card'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -40,7 +40,12 @@ class AccountTransaction {
     required this.amount,
     required this.date,
     required this.description,
+    required this.balanceAfter,
     this.category,
+    this.categoryIcon,
+    this.subcategory,
+    this.paymentType,
+    this.paymentTypeIcon,
   });
 
   final String id;
@@ -48,7 +53,12 @@ class AccountTransaction {
   final double amount;
   final DateTime? date;
   final String description;
+  final double balanceAfter;
   final String? category;
+  final String? categoryIcon;
+  final String? subcategory;
+  final String? paymentType;
+  final String? paymentTypeIcon;
 }
 
 class DashboardObligation {
@@ -130,7 +140,7 @@ class DashboardService {
   ) async {
     final response = await AuthService.instance.getData(
       '/account/$accountId/transactions',
-      queryParameters: const {'limit': '100'},
+      queryParameters: const {'limit': '100', 'includeBalanceAfter': 'true'},
     );
     if (response is! List) {
       throw const DashboardDataException(
@@ -149,7 +159,26 @@ class DashboardService {
       }
 
       final rawCategory = transaction['categoryId'];
-      final category = rawCategory is Map ? rawCategory['name'] : null;
+      final rawSubcategory = transaction['subcategoryId'];
+      final rawPaymentType = transaction['paymentTypeId'];
+      final rawCreditCardAccount = transaction['creditCardAccountId'];
+      final hasCreditCardAccount = rawCreditCardAccount is Map;
+      final category = rawCategory is Map
+          ? _map(rawCategory, 'Transaction category')
+          : null;
+      final subcategory = rawSubcategory is Map
+          ? _map(rawSubcategory, 'Transaction subcategory')
+          : null;
+      final paymentType = rawPaymentType is Map
+          ? _map(rawPaymentType, 'Transaction payment type')
+          : null;
+      final balanceAfter = transaction['balanceAfter'];
+      if (balanceAfter is! num) {
+        throw const DashboardDataException(
+          'A transaction is missing its historical balance.',
+        );
+      }
+
       return AccountTransaction(
         id: id,
         type: type,
@@ -158,7 +187,30 @@ class DashboardService {
         description: transaction['description'] is String
             ? transaction['description'] as String
             : '',
-        category: category is String ? category : null,
+        balanceAfter: balanceAfter.toDouble(),
+        category: category?['name'] is String
+            ? category!['name'] as String
+            : null,
+        categoryIcon: category?['icon'] is String
+            ? category!['icon'] as String
+            : null,
+        subcategory: subcategory?['name'] is String
+            ? subcategory!['name'] as String
+            : null,
+        paymentType: paymentType?['name'] is String
+            ? paymentType!['name'] as String
+            : hasCreditCardAccount
+            ? 'Credit Card'
+            : type == 'transfer-in' || type == 'transfer-out'
+            ? 'Bank Transfer'
+            : null,
+        paymentTypeIcon: paymentType?['icon'] is String
+            ? paymentType!['icon'] as String
+            : hasCreditCardAccount
+            ? 'card'
+            : type == 'transfer-in' || type == 'transfer-out'
+            ? 'bank'
+            : null,
       );
     }).toList();
   }

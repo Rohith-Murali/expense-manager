@@ -53,22 +53,30 @@ function App() {
     }, 90000);
 
     try {
-      const response = await fetch(`${API_URL}/health`, { signal: controller.signal });
-      if (!response.ok) {
-        throw new Error(`Backend health check failed with status ${response.status}`);
+      while (connectionAttempt.current === controller && !controller.signal.aborted) {
+        try {
+          const response = await fetch(`${API_URL}/health`, { signal: controller.signal });
+          if (response.ok) {
+            const health = await response.json();
+            if (
+              health.success === true &&
+              connectionAttempt.current === controller &&
+              !controller.signal.aborted
+            ) {
+              setConnectionStatus('connected');
+              return;
+            }
+          }
+        } catch {
+          if (controller.signal.aborted) break;
+        }
+
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
       }
 
-      const health = await response.json();
-      if (health.success !== true) {
-        throw new Error('Backend health check returned an unsuccessful response');
+      if (timedOut && connectionAttempt.current === controller) {
+        setConnectionStatus('failed');
       }
-
-      if (connectionAttempt.current !== controller || controller.signal.aborted) return;
-      setConnectionStatus('connected');
-    } catch {
-      if (connectionAttempt.current !== controller) return;
-      if (controller.signal.aborted && !timedOut) return;
-      setConnectionStatus('failed');
     } finally {
       window.clearTimeout(timeoutId);
     }

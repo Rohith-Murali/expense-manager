@@ -2,8 +2,10 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/dashboard_service.dart';
+import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
 import 'all_transactions_screen.dart';
+import 'transaction_detail_screen.dart';
 
 enum _AccountPeriod { weekly, monthly, yearly }
 
@@ -14,6 +16,7 @@ class AccountDetailsScreen extends StatefulWidget {
     required this.onNavigate,
     this.loadTransactions,
     this.loadSummary,
+    this.transactionRepository,
     super.key,
   });
 
@@ -32,6 +35,7 @@ class AccountDetailsScreen extends StatefulWidget {
     required DateTime endDate,
   })?
   loadSummary;
+  final TransactionDetailRepository? transactionRepository;
 
   @override
   State<AccountDetailsScreen> createState() => _AccountDetailsScreenState();
@@ -212,6 +216,22 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
     _loadSummary();
   }
 
+  Future<void> _openTransaction(AccountTransaction transaction) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => TransactionDetailScreen(
+          accountId: widget.account.id,
+          transaction: transaction,
+          repository: widget.transactionRepository,
+        ),
+      ),
+    );
+    if (updated == true && mounted) {
+      _loadTransactions();
+      _loadSummary();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -273,6 +293,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
             child: _TransactionTile(
               transaction: recentTransactions[index],
               dense: true,
+              onTap: () => _openTransaction(recentTransactions[index]),
             ),
           ),
         );
@@ -478,7 +499,10 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => AllTransactionsScreen(account: account),
+                        builder: (_) => AllTransactionsScreen(
+                          account: account,
+                          transactionRepository: widget.transactionRepository,
+                        ),
                       ),
                     );
                   },
@@ -1032,10 +1056,15 @@ class _AccountActionButton extends StatelessWidget {
 }
 
 class _TransactionTile extends StatelessWidget {
-  const _TransactionTile({required this.transaction, this.dense = false});
+  const _TransactionTile({
+    required this.transaction,
+    this.dense = false,
+    this.onTap,
+  });
 
   final AccountTransaction transaction;
   final bool dense;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1069,174 +1098,181 @@ class _TransactionTile extends StatelessWidget {
         final amountWidth = isCompact ? 82.0 : 100.0;
         final iconSize = isCompact ? 38.0 : 44.0;
 
-        return Container(
-          decoration: dense
-              ? null
-              : BoxDecoration(
-                  gradient: AppTheme.cardGradientFor(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _borderColor(context)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Theme.of(context).colorScheme.shadow.withValues(
-                        alpha: AppTheme.isDark(context) ? .16 : .06,
-                      ),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Row(
-              children: [
-                if (!dense) Container(width: 4, color: color),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: dense ? 0 : (isCompact ? 8 : 12),
-                      vertical: dense ? 8 : 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: iconSize,
-                          height: iconSize,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: .14),
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Icon(
-                            isTransfer
-                                ? Icons.swap_horiz
-                                : _categoryIcon(transaction.categoryIcon),
-                            color: color,
-                            size: isCompact ? 21 : 23,
-                          ),
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              decoration: dense
+                  ? null
+                  : BoxDecoration(
+                      gradient: AppTheme.cardGradientFor(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: _borderColor(context)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Theme.of(context).colorScheme.shadow
+                              .withValues(
+                                alpha: AppTheme.isDark(context) ? .16 : .06,
+                              ),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
                         ),
-                        SizedBox(width: isCompact ? 7 : 10),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: categoryTitle,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    if (!isTransfer &&
-                                        transaction.subcategory != null &&
-                                        transaction
-                                            .subcategory!
-                                            .isNotEmpty) ...[
-                                      TextSpan(
-                                        text: '  ›  ',
-                                        style: TextStyle(
-                                          color: _mutedColor(context),
-                                          fontWeight: FontWeight.w400,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: transaction.subcategory,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                  style: TextStyle(
-                                    color: _textColor(context),
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                transaction.description.isEmpty
-                                    ? 'No description'
-                                    : transaction.description,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: _secondaryColor(context),
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
+                      ],
+                    ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Row(
+                  children: [
+                    if (!dense) Container(width: 4, color: color),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: dense ? 0 : (isCompact ? 8 : 12),
+                          vertical: dense ? 8 : 12,
                         ),
-                        SizedBox(width: isCompact ? 6 : 8),
-                        SizedBox(
-                          width: amountWidth,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerRight,
-                                child: Text(
-                                  '$amountPrefix${_currencyFormat.format(transaction.amount)}',
-                                  style: TextStyle(
-                                    color: color,
-                                    fontSize: dense
-                                        ? 12
-                                        : (isCompact ? 13 : 15),
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: iconSize,
+                              height: iconSize,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: .14),
+                                borderRadius: BorderRadius.circular(13),
                               ),
-                              const SizedBox(height: 8),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
+                              child: Icon(
+                                isTransfer
+                                    ? Icons.swap_horiz
+                                    : _categoryIcon(transaction.categoryIcon),
+                                color: color,
+                                size: isCompact ? 21 : 23,
+                              ),
+                            ),
+                            SizedBox(width: isCompact ? 7 : 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Tooltip(
-                                    message: paymentType,
-                                    child: Icon(
-                                      _paymentIcon(
-                                        paymentTypeIcon,
-                                        paymentType,
-                                      ),
-                                      color: AppTheme.primaryFor(context),
-                                      size: 15,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Align(
-                                      alignment: Alignment.centerRight,
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerRight,
-                                        child: Text(
-                                          'Bal: ${_currencyFormat.format(transaction.balanceAfter)}',
-                                          style: TextStyle(
-                                            color: _secondaryColor(context),
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
+                                  Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        TextSpan(
+                                          text: categoryTitle,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
+                                        if (!isTransfer &&
+                                            transaction.subcategory != null &&
+                                            transaction
+                                                .subcategory!
+                                                .isNotEmpty) ...[
+                                          TextSpan(
+                                            text: '  ›  ',
+                                            style: TextStyle(
+                                              color: _mutedColor(context),
+                                              fontWeight: FontWeight.w400,
+                                            ),
+                                          ),
+                                          TextSpan(
+                                            text: transaction.subcategory,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                      style: TextStyle(
+                                        color: _textColor(context),
+                                        fontSize: 13,
                                       ),
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    transaction.description.isEmpty
+                                        ? 'No description'
+                                        : transaction.description,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: _secondaryColor(context),
+                                      fontSize: 11,
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
+                            ),
+                            SizedBox(width: isCompact ? 6 : 8),
+                            SizedBox(
+                              width: amountWidth,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      '$amountPrefix${_currencyFormat.format(transaction.amount)}',
+                                      style: TextStyle(
+                                        color: color,
+                                        fontSize: dense
+                                            ? 12
+                                            : (isCompact ? 13 : 15),
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      Tooltip(
+                                        message: paymentType,
+                                        child: Icon(
+                                          _paymentIcon(
+                                            paymentTypeIcon,
+                                            paymentType,
+                                          ),
+                                          color: AppTheme.primaryFor(context),
+                                          size: 15,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Align(
+                                          alignment: Alignment.centerRight,
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerRight,
+                                            child: Text(
+                                              'Bal: ${_currencyFormat.format(transaction.balanceAfter)}',
+                                              style: TextStyle(
+                                                color: _secondaryColor(context),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );

@@ -8,11 +8,13 @@ class TransactionCard extends StatelessWidget {
   const TransactionCard({
     required this.transaction,
     this.dense = false,
+    this.onTap,
     super.key,
   });
 
   final AccountTransaction transaction;
   final bool dense;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -173,13 +175,21 @@ class TransactionCard extends StatelessWidget {
         );
 
         if (dense) {
-          return Padding(
+          final content = Padding(
             padding: const EdgeInsets.symmetric(vertical: 9),
             child: row,
           );
+          if (onTap == null) return content;
+          return Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              child: content,
+            ),
+          );
         }
 
-        return Container(
+        final content = Container(
           decoration: BoxDecoration(
             gradient: AppTheme.cardGradientFor(context),
             borderRadius: BorderRadius.circular(16),
@@ -209,6 +219,15 @@ class TransactionCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        );
+        if (onTap == null) return content;
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: content,
           ),
         );
       },

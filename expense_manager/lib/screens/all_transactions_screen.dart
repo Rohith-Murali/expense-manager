@@ -2,19 +2,23 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/dashboard_service.dart';
+import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/transaction_card.dart';
+import 'transaction_detail_screen.dart';
 
 class AllTransactionsScreen extends StatefulWidget {
   const AllTransactionsScreen({
     required this.account,
     this.loadTransactions,
+    this.transactionRepository,
     super.key,
   });
 
   final DashboardAccount account;
   final Future<List<AccountTransaction>> Function(String accountId)?
   loadTransactions;
+  final TransactionDetailRepository? transactionRepository;
 
   @override
   State<AllTransactionsScreen> createState() => _AllTransactionsScreenState();
@@ -143,8 +147,8 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     final descending = _sortOrder.endsWith('desc');
     if (_sortOrder.startsWith('amount')) {
       filtered.sort(
-        (left, right) => (left.amount.compareTo(right.amount)) *
-            (descending ? -1 : 1),
+        (left, right) =>
+            (left.amount.compareTo(right.amount)) * (descending ? -1 : 1),
       );
     } else {
       filtered.sort((left, right) {
@@ -166,7 +170,9 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     final grouped = <DateTime?, List<AccountTransaction>>{};
     for (final transaction in transactions) {
       final date = transaction.date?.toLocal();
-      final day = date == null ? null : DateTime(date.year, date.month, date.day);
+      final day = date == null
+          ? null
+          : DateTime(date.year, date.month, date.day);
       grouped.putIfAbsent(day, () => []).add(transaction);
     }
 
@@ -185,8 +191,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
       for (final group in groups) {
         group.value.sort(
           (left, right) =>
-              left.amount.compareTo(right.amount) *
-              (amountDescending ? -1 : 1),
+              left.amount.compareTo(right.amount) * (amountDescending ? -1 : 1),
         );
       }
     }
@@ -222,24 +227,27 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     final minController = TextEditingController(text: _minAmount);
     final maxController = TextEditingController(text: _maxAmount);
     final transactions = _transactions ?? const <AccountTransaction>[];
-    final categories = transactions
-        .map((transaction) => transaction.category)
-        .whereType<String>()
-        .toSet()
-        .toList()
-      ..sort();
-    final subcategories = transactions
-        .map((transaction) => transaction.subcategory)
-        .whereType<String>()
-        .toSet()
-        .toList()
-      ..sort();
-    final paymentTypes = transactions
-        .map((transaction) => transaction.paymentType)
-        .whereType<String>()
-        .toSet()
-        .toList()
-      ..sort();
+    final categories =
+        transactions
+            .map((transaction) => transaction.category)
+            .whereType<String>()
+            .toSet()
+            .toList()
+          ..sort();
+    final subcategories =
+        transactions
+            .map((transaction) => transaction.subcategory)
+            .whereType<String>()
+            .toSet()
+            .toList()
+          ..sort();
+    final paymentTypes =
+        transactions
+            .map((transaction) => transaction.paymentType)
+            .whereType<String>()
+            .toSet()
+            .toList()
+          ..sort();
 
     await showModalBottomSheet<void>(
       context: context,
@@ -348,8 +356,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: () =>
-                            setSheetState(() => dateRange = null),
+                        onPressed: () => setSheetState(() => dateRange = null),
                         child: const Text('Clear date range'),
                       ),
                     ),
@@ -387,7 +394,9 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                     const SizedBox(height: 8),
                     Text(
                       validationError,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ],
                   const SizedBox(height: 20),
@@ -425,8 +434,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                             if ((min.isNotEmpty && parsedMin == null) ||
                                 (max.isNotEmpty && parsedMax == null)) {
                               setSheetState(
-                                () => validationError =
-                                    'Enter a valid amount.',
+                                () => validationError = 'Enter a valid amount.',
                               );
                               return;
                             }
@@ -479,6 +487,19 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     });
   }
 
+  Future<void> _openTransaction(AccountTransaction transaction) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => TransactionDetailScreen(
+          accountId: widget.account.id,
+          transaction: transaction,
+          repository: widget.transactionRepository,
+        ),
+      ),
+    );
+    if (updated == true && mounted) await _loadTransactions();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -505,7 +526,11 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
         transactionRows.add(
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TransactionCard(transaction: transaction, dense: true),
+            child: TransactionCard(
+              transaction: transaction,
+              dense: true,
+              onTap: () => _openTransaction(transaction),
+            ),
           ),
         );
         rowIndex++;
@@ -568,19 +593,31 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                         items: const [
                           DropdownMenuItem(
                             value: 'date-desc',
-                            child: Text('Newest first', overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              'Newest first',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           DropdownMenuItem(
                             value: 'date-asc',
-                            child: Text('Oldest first', overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              'Oldest first',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           DropdownMenuItem(
                             value: 'amount-desc',
-                            child: Text('Highest amount', overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              'Highest amount',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           DropdownMenuItem(
                             value: 'amount-asc',
-                            child: Text('Lowest amount', overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              'Lowest amount',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                         onChanged: (value) =>
@@ -631,9 +668,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                           Text(
                             _error!,
                             textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: theme.colorScheme.error,
-                            ),
+                            style: TextStyle(color: theme.colorScheme.error),
                           ),
                           const SizedBox(height: 12),
                           FilledButton(

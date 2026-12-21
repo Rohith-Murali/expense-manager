@@ -59,6 +59,52 @@ class AuthService {
     String path, {
     Map<String, String> queryParameters = const {},
   }) async {
+    final uri = Uri.parse('$_apiBaseUrl$path');
+    final requestUri = queryParameters.isEmpty
+        ? uri
+        : uri.replace(queryParameters: queryParameters);
+    return _authenticatedRequest(
+      path,
+      (accessToken) => _client.get(
+        requestUri,
+        headers: {'Authorization': 'Bearer $accessToken'},
+      ),
+    );
+  }
+
+  Future<Object?> putData(
+    String path,
+    Map<String, dynamic> requestBody,
+  ) {
+    final uri = Uri.parse('$_apiBaseUrl$path');
+    return _authenticatedRequest(
+      path,
+      (accessToken) => _client.put(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(requestBody),
+      ),
+    );
+  }
+
+  Future<Object?> deleteData(String path) {
+    final uri = Uri.parse('$_apiBaseUrl$path');
+    return _authenticatedRequest(
+      path,
+      (accessToken) => _client.delete(
+        uri,
+        headers: {'Authorization': 'Bearer $accessToken'},
+      ),
+    );
+  }
+
+  Future<Object?> _authenticatedRequest(
+    String path,
+    Future<http.Response> Function(String accessToken) send,
+  ) async {
     final accessToken = await _storage.read(key: _accessTokenKey);
     if (accessToken == null || accessToken.isEmpty) {
       throw const AuthException(
@@ -66,17 +112,8 @@ class AuthService {
       );
     }
 
-    final uri = Uri.parse('$_apiBaseUrl$path');
-    final requestUri = queryParameters.isEmpty
-        ? uri
-        : uri.replace(queryParameters: queryParameters);
-    Future<http.Response> send() => _client.get(
-      requestUri,
-      headers: {'Authorization': 'Bearer $accessToken'},
-    );
-
     try {
-      return await _sendRequest(path, send);
+      return await _sendRequest(path, () => send(accessToken));
     } on AuthException catch (error) {
       // An expired access token should not end the session while the refresh
       // token is still valid. Refresh once, then retry the original request.
@@ -88,10 +125,7 @@ class AuthService {
         final refreshedAccessToken = await _refreshAccessToken();
         return await _sendRequest(
           path,
-          () => _client.get(
-            requestUri,
-            headers: {'Authorization': 'Bearer $refreshedAccessToken'},
-          ),
+          () => send(refreshedAccessToken),
         );
       } on AuthException {
         await _clearStoredSession();

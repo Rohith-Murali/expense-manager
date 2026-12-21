@@ -4,6 +4,7 @@ import 'package:expense_manager/screens/account_details_screen.dart';
 import 'package:expense_manager/screens/dashboard_screen.dart';
 import 'package:expense_manager/services/auth_service.dart';
 import 'package:expense_manager/services/dashboard_service.dart';
+import 'package:expense_manager/services/transaction_detail_service.dart';
 import 'package:expense_manager/theme/app_theme.dart';
 import 'package:expense_manager/widgets/app_layout.dart';
 import 'package:expense_manager/widgets/transaction_card.dart';
@@ -214,6 +215,7 @@ void main() {
                   expenses: 520,
                 );
               },
+          transactionRepository: _FakeTransactionDetailRepository(),
         ),
       ),
     );
@@ -264,6 +266,18 @@ void main() {
       tester.widget<Text>(find.textContaining('Bal:')).data,
       contains('1,23,456'),
     );
+
+    final transactionDescription = find.text(
+      'Lunch at Zaatar with family after a long afternoon walk',
+    );
+    await tester.ensureVisible(transactionDescription);
+    await tester.pumpAndSettle();
+    await tester.tap(transactionDescription);
+    await tester.pumpAndSettle();
+    expect(find.text('Transaction details'), findsOneWidget);
+    expect(find.text('UPI'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Analytics'));
     await tester.tap(find.text('Analytics'));
@@ -402,6 +416,74 @@ void main() {
     );
   });
 
+  testWidgets('transaction cards open editable details with a calculator', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    const account = DashboardAccount(
+      id: 'account-1',
+      name: 'Everyday account',
+      type: 'BANK',
+      balance: 1000,
+    );
+    final transaction = AccountTransaction(
+      id: 'transaction-1',
+      type: 'expense',
+      amount: 42.5,
+      date: DateTime(2026, 12, 20, 12),
+      description: 'Dinner',
+      category: 'Food',
+      categoryIcon: 'food',
+      subcategory: 'Restaurant',
+      paymentType: 'UPI',
+      paymentTypeIcon: 'mobile',
+      balanceAfter: 957.5,
+    );
+    final repository = _FakeTransactionDetailRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AllTransactionsScreen(
+          account: account,
+          loadTransactions: (_) async => [transaction],
+          transactionRepository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TransactionCard).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Transaction details'), findsOneWidget);
+    expect(find.text('Food'), findsWidgets);
+    expect(find.text('Restaurant'), findsOneWidget);
+    expect(find.text('UPI'), findsOneWidget);
+    expect(find.text('Dinner'), findsWidgets);
+
+    await tester.ensureVisible(find.text('Edit transaction'));
+    await tester.tap(find.text('Edit transaction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Category'), findsWidgets);
+    expect(find.text('Subcategory'), findsWidgets);
+    expect(find.text('Payment type'), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.calculate_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Calculate amount'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '20+22.5');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(repository.updatedTransaction?['amount'], 42.5);
+    expect(repository.updatedTransaction?['categoryId'], 'category-1');
+    expect(repository.updatedTransaction?['paymentTypeId'], 'payment-1');
+  });
+
   testWidgets('dashboard cards fit a narrow mobile screen', (tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(320, 760));
@@ -522,4 +604,73 @@ void main() {
     await tester.tap(find.text('Budgets'));
     expect(selectedSection, 'Budgets');
   });
+}
+
+class _FakeTransactionDetailRepository implements TransactionDetailRepository {
+  Map<String, dynamic>? updatedTransaction;
+
+  @override
+  Future<Map<String, dynamic>> loadTransaction(
+    String accountId,
+    String transactionId,
+  ) async => {
+    '_id': transactionId,
+    'type': 'expense',
+    'amount': 42.5,
+    'date': DateTime(2026, 12, 20, 12).toIso8601String(),
+    'description': 'Dinner',
+    'notes': 'With friends',
+    'accountId': {'_id': accountId, 'name': 'Everyday account'},
+    'categoryId': {
+      '_id': 'category-1',
+      'name': 'Food',
+      'icon': 'food',
+      'color': '#14B8A6',
+    },
+    'subcategoryId': {'_id': 'subcategory-1', 'name': 'Restaurant'},
+    'paymentTypeId': {'_id': 'payment-1', 'name': 'UPI', 'icon': 'mobile'},
+    'balanceAfter': 957.5,
+  };
+
+  @override
+  Future<List<Map<String, dynamic>>> loadCategories(
+    String accountId,
+    String type,
+  ) async => [
+    {'_id': 'category-1', 'name': 'Food', 'icon': 'food', 'color': '#14B8A6'},
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> loadSubcategories(
+    String accountId,
+    String categoryId,
+  ) async => [
+    {'_id': 'subcategory-1', 'name': 'Restaurant'},
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> loadPaymentTypes(
+    String accountId,
+    String type,
+  ) async => [
+    {'_id': 'payment-1', 'name': 'UPI', 'icon': 'mobile'},
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> loadAccounts() async => [];
+
+  @override
+  Future<void> updateTransaction(
+    String accountId,
+    String transactionId,
+    Map<String, dynamic> transaction,
+  ) async {
+    updatedTransaction = transaction;
+  }
+
+  @override
+  Future<void> deleteTransaction(
+    String accountId,
+    String transactionId,
+  ) async {}
 }

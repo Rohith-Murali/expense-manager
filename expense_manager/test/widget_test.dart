@@ -274,7 +274,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(transactionDescription);
     await tester.pumpAndSettle();
-    expect(find.text('Transaction details'), findsOneWidget);
+    expect(find.text('Transaction Details'), findsOneWidget);
     expect(find.text('UPI'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -416,7 +416,7 @@ void main() {
     );
   });
 
-  testWidgets('transaction cards open editable details with a calculator', (
+  testWidgets('transaction details open in edit mode with a calculator', (
     tester,
   ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -456,15 +456,31 @@ void main() {
     await tester.tap(find.byType(TransactionCard).first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Transaction details'), findsOneWidget);
+    expect(find.text('Transaction Details'), findsOneWidget);
     expect(find.text('Food'), findsWidgets);
     expect(find.text('Restaurant'), findsOneWidget);
     expect(find.text('UPI'), findsOneWidget);
     expect(find.text('Dinner'), findsWidgets);
+    expect(find.text('Edit Transaction'), findsNothing);
+    expect(find.byTooltip('Delete transaction'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Edit transaction'));
-    await tester.tap(find.text('Edit transaction'));
+    await tester.tap(find.byTooltip('Delete transaction'));
     await tester.pumpAndSettle();
+    expect(find.text('Delete transaction?'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Cancel'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Food').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Category'), findsWidgets);
     expect(find.text('Subcategory'), findsWidgets);
     expect(find.text('Payment type'), findsWidgets);
@@ -472,16 +488,99 @@ void main() {
     await tester.tap(find.byIcon(Icons.calculate_outlined));
     await tester.pumpAndSettle();
     expect(find.text('Calculate amount'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, '20+22.5');
+    final calculatorInput = find.byType(TextField).last;
+    expect(tester.widget<TextField>(calculatorInput).readOnly, isFalse);
+    await tester.enterText(calculatorInput, '20+');
+    for (final key in ['2', '3', '=']) {
+      await tester.tap(find.text(key));
+    }
+    expect(tester.widget<TextField>(calculatorInput).controller!.text, '43.0');
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+
     await tester.ensureVisible(find.text('Save changes'));
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 
-    expect(repository.updatedTransaction?['amount'], 42.5);
+    expect(repository.updatedTransaction?['amount'], 43.0);
     expect(repository.updatedTransaction?['categoryId'], 'category-1');
     expect(repository.updatedTransaction?['paymentTypeId'], 'payment-1');
+  });
+
+  testWidgets('transaction type selector supports transfers and income', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    const account = DashboardAccount(
+      id: 'account-1',
+      name: 'Everyday account',
+      type: 'BANK',
+      balance: 1000,
+    );
+    final transaction = AccountTransaction(
+      id: 'transaction-1',
+      type: 'expense',
+      amount: 42.5,
+      date: DateTime(2026, 12, 20, 12),
+      description: 'Dinner',
+      category: 'Food',
+      categoryIcon: 'food',
+      subcategory: 'Restaurant',
+      paymentType: 'UPI',
+      paymentTypeIcon: 'mobile',
+      balanceAfter: 957.5,
+    );
+    final repository = _FakeTransactionDetailRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AllTransactionsScreen(
+          account: account,
+          loadTransactions: (_) async => [transaction],
+          transactionRepository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TransactionCard).first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(find.text('To account'), findsOneWidget);
+    await tester.tap(find.text('Choose destination account'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.tap(find.text('Savings account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Savings account'), findsOneWidget);
+
+    await tester.tap(find.text('Income'));
+    await tester.pumpAndSettle();
+    expect(find.text('To account'), findsNothing);
+    expect(repository.loadedLookupTypes, contains('income'));
+    await tester.tap(find.text('Choose category'));
+    await tester.pumpAndSettle();
+    expect(find.text('Salary'), findsOneWidget);
+    await tester.tap(find.text('Salary'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Transfer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Savings account'), findsOneWidget);
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repository.updatedTransaction?['type'], 'transfer');
+    expect(repository.updatedTransaction?['toAccountId'], 'account-2');
   });
 
   testWidgets('dashboard cards fit a narrow mobile screen', (tester) async {
@@ -608,6 +707,7 @@ void main() {
 
 class _FakeTransactionDetailRepository implements TransactionDetailRepository {
   Map<String, dynamic>? updatedTransaction;
+  final loadedLookupTypes = <String>[];
 
   @override
   Future<Map<String, dynamic>> loadTransaction(
@@ -636,9 +736,17 @@ class _FakeTransactionDetailRepository implements TransactionDetailRepository {
   Future<List<Map<String, dynamic>>> loadCategories(
     String accountId,
     String type,
-  ) async => [
-    {'_id': 'category-1', 'name': 'Food', 'icon': 'food', 'color': '#14B8A6'},
-  ];
+  ) async {
+    loadedLookupTypes.add(type);
+    return [
+      {
+        '_id': type == 'income' ? 'income-category' : 'category-1',
+        'name': type == 'income' ? 'Salary' : 'Food',
+        'icon': type == 'income' ? 'salary' : 'food',
+        'color': '#14B8A6',
+      },
+    ];
+  }
 
   @override
   Future<List<Map<String, dynamic>>> loadSubcategories(
@@ -652,12 +760,22 @@ class _FakeTransactionDetailRepository implements TransactionDetailRepository {
   Future<List<Map<String, dynamic>>> loadPaymentTypes(
     String accountId,
     String type,
-  ) async => [
-    {'_id': 'payment-1', 'name': 'UPI', 'icon': 'mobile'},
-  ];
+  ) async {
+    loadedLookupTypes.add(type);
+    return [
+      {
+        '_id': type == 'income' ? 'income-payment' : 'payment-1',
+        'name': type == 'income' ? 'Salary deposit' : 'UPI',
+        'icon': type == 'income' ? 'bank' : 'mobile',
+      },
+    ];
+  }
 
   @override
-  Future<List<Map<String, dynamic>>> loadAccounts() async => [];
+  Future<List<Map<String, dynamic>>> loadAccounts() async => [
+    {'_id': 'account-1', 'name': 'Everyday account', 'type': 'BANK'},
+    {'_id': 'account-2', 'name': 'Savings account', 'type': 'BANK'},
+  ];
 
   @override
   Future<void> updateTransaction(

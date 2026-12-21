@@ -30,6 +30,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   Map<String, dynamic>? _subcategory;
   Map<String, dynamic>? _paymentType;
   Map<String, dynamic>? _creditCard;
+  Map<String, dynamic>? _destinationAccount;
   List<Map<String, dynamic>> _categories = [];
   List<Map<String, dynamic>> _subcategories = [];
   List<Map<String, dynamic>> _paymentTypes = [];
@@ -48,12 +49,41 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   bool _isLoadingLookups = false;
   bool _isSaving = false;
   bool _isDeleting = false;
+  bool _isConfirmingDiscard = false;
+  bool _allowPop = false;
+  double _originalAmount = 0;
+  DateTime? _originalDate;
+  String _originalType = '';
+  String _originalDescription = '';
+  String _originalNotes = '';
+  String? _originalCategoryId;
+  String? _originalSubcategoryId;
+  String? _originalPaymentTypeId;
+  String? _originalCreditCardId;
+  String? _originalDestinationAccountId;
 
   TransactionDetailRepository get _repository =>
       widget.repository ?? TransactionDetailService.instance;
 
   bool get _isTransfer => _type == 'transfer-in' || _type == 'transfer-out';
   bool get _isSharedExpense => _details['repaymentId'] != null;
+  bool get _hasUnsavedChanges {
+    final originalDate = _originalDate;
+    return _hasLoadedDetails &&
+        originalDate != null &&
+        (_amount != _originalAmount ||
+            !_date.isAtSameMomentAs(originalDate) ||
+            _type != _originalType ||
+            _descriptionController.text.trim() != _originalDescription ||
+            _notesController.text.trim() != _originalNotes ||
+            _entityId(_category?['_id']) != _originalCategoryId ||
+            _entityId(_subcategory?['_id']) != _originalSubcategoryId ||
+            _entityId(_paymentType?['_id']) != _originalPaymentTypeId ||
+            _entityId(_creditCard?['_id']) != _originalCreditCardId ||
+            ((_isTransfer || _originalType.startsWith('transfer')) &&
+                _entityId(_destinationAccount?['_id']) !=
+                    _originalDestinationAccountId));
+  }
 
   @override
   void initState() {
@@ -147,10 +177,23 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           icon: widget.transaction.paymentTypeIcon,
         );
         _creditCard = _asMap(details['creditCardAccountId']);
+        _destinationAccount = _entityWithFallback(details['toAccountId']);
         _formAccountId = _entityId(details['accountId']) ?? widget.accountId;
+        _originalAmount = _amount;
+        _originalDate = _date;
+        _originalType = _type;
+        _originalDescription = _descriptionController.text.trim();
+        _originalNotes = _notesController.text.trim();
+        _originalCategoryId = _entityId(details['categoryId']);
+        _originalSubcategoryId = _entityId(details['subcategoryId']);
+        _originalPaymentTypeId = _entityId(details['paymentTypeId']);
+        _originalCreditCardId = _entityId(details['creditCardAccountId']);
+        _originalDestinationAccountId = _entityId(details['toAccountId']);
+        _isEditing = details['repaymentId'] == null;
         _hasLoadedDetails = true;
         _isLoading = false;
       });
+      if (_isEditing) await _loadLookups();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -161,7 +204,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   Future<void> _loadLookups() async {
-    if (_isTransfer) return;
     final accountId = _formAccountId;
     if (accountId == null) {
       setState(
@@ -175,10 +217,21 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       _lookupError = null;
     });
     try {
+      final accountsFuture = _repository.loadAccounts();
+      if (_isTransfer) {
+        final accounts = await accountsFuture;
+        if (!mounted) return;
+        setState(() {
+          _accounts = accounts;
+          _destinationAccount = _matchAccount(accounts, _destinationAccount);
+        });
+        return;
+      }
+
       final results = await Future.wait<List<Map<String, dynamic>>>([
         _repository.loadCategories(accountId, _type),
         _repository.loadPaymentTypes(accountId, _type),
-        _repository.loadAccounts(),
+        accountsFuture,
       ]);
       final categories = results[0];
       final paymentTypes = results[1];
@@ -207,13 +260,43 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     }
   }
 
-  Future<void> _beginEditing() async {
-    if (!_hasLoadedDetails || _isSharedExpense) return;
+  Future<void> _selectType(String value) async {
+    final nextType = value == 'transfer' ? 'transfer-out' : value;
+    if (_isSharedExpense ||
+        _isLoadingLookups ||
+        _isSaving ||
+        nextType == _type) {
+      return;
+    }
+
     setState(() {
-      _isEditing = true;
+      _type = nextType;
+      _category = null;
+      _subcategory = null;
+      _paymentType = null;
+      _creditCard = null;
+      _categories = [];
+      _subcategories = [];
+      _paymentTypes = [];
+      _lookupError = null;
       _actionError = null;
     });
     await _loadLookups();
+  }
+
+  Future<void> _selectDestinationAccount() async {
+    final sourceAccountId = _formAccountId;
+    final options = _accounts
+        .where((account) => _entityId(account['_id']) != sourceAccountId)
+        .toList();
+    final option = await _chooseOption(
+      title: 'Select destination account',
+      options: options,
+      selectedId: _entityId(_destinationAccount?['_id']),
+    );
+    if (option != null && mounted) {
+      setState(() => _destinationAccount = option);
+    }
   }
 
   Future<Map<String, dynamic>?> _chooseOption({
@@ -221,75 +304,96 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     required List<Map<String, dynamic>> options,
     String? selectedId,
   }) {
-    return showModalBottomSheet<Map<String, dynamic>>(
+    return showDialog<Map<String, dynamic>>(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * .65,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: options.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No options available.',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      )
-                    : ListView.separated(
-                        itemCount: options.length,
-                        separatorBuilder: (_, _) => Divider(
-                          height: 1,
-                          color: Theme.of(context).dividerColor,
-                        ),
-                        itemBuilder: (context, index) {
-                          final option = options[index];
-                          final id = option['_selectionId'] is String
-                              ? option['_selectionId'] as String
-                              : _entityId(option['_id']);
-                          final selected = id != null && id == selectedId;
-                          return ListTile(
-                            leading: _OptionIcon(option: option),
-                            title: Text(
-                              option['name'] is String
-                                  ? option['name'] as String
-                                  : 'Unnamed',
-                            ),
-                            trailing: selected
-                                ? Icon(
-                                    Icons.check_circle,
-                                    color: AppTheme.primaryFor(context),
-                                  )
-                                : null,
-                            onTap: () => Navigator.pop(context, option),
-                          );
-                        },
-                      ),
-              ),
-            ],
+      builder: (context) {
+        final theme = Theme.of(context);
+        final dialogHeight = (MediaQuery.sizeOf(context).height * .52)
+            .clamp(280.0, 420.0)
+            .toDouble();
+        return Dialog(
+          backgroundColor: theme.colorScheme.surface,
+          clipBehavior: Clip.antiAlias,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 32,
+            vertical: 24,
           ),
-        ),
-      ),
+          child: SizedBox(
+            width: 360,
+            height: dialogHeight,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(title, style: theme.textTheme.titleMedium),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: options.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No options available.',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: options.length,
+                          separatorBuilder: (_, _) => Divider(
+                            height: 1,
+                            color: theme.dividerColor,
+                            indent: 18,
+                            endIndent: 18,
+                          ),
+                          itemBuilder: (context, index) {
+                            final option = options[index];
+                            final id = option['_selectionId'] is String
+                                ? option['_selectionId'] as String
+                                : _entityId(option['_id']);
+                            final selected = id != null && id == selectedId;
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                              selected: selected,
+                              selectedTileColor: theme.colorScheme.primary
+                                  .withValues(alpha: .08),
+                              leading: _OptionIcon(option: option),
+                              title: Text(
+                                option['name'] is String
+                                    ? option['name'] as String
+                                    : 'Unnamed',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              trailing: selected
+                                  ? Icon(
+                                      Icons.check_circle,
+                                      color: theme.colorScheme.primary,
+                                    )
+                                  : null,
+                              onTap: () => Navigator.pop(context, option),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -373,16 +477,19 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   Future<void> _selectDateTime() async {
+    final pickerTheme = _dateTimePickerTheme(context);
     final selectedDate = await showDatePicker(
       context: context,
       initialDate: _date,
       firstDate: DateTime(1900),
       lastDate: DateTime(2100),
+      builder: (context, child) => Theme(data: pickerTheme, child: child!),
     );
     if (selectedDate == null || !mounted) return;
     final selectedTime = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_date),
+      builder: (context, child) => Theme(data: pickerTheme, child: child!),
     );
     if (selectedTime == null || !mounted) return;
     setState(() {
@@ -418,8 +525,18 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       );
       return;
     }
-    if (_isTransfer && _entityId(_details['toAccountId']) == null) {
-      setState(() => _actionError = 'The destination account is unavailable.');
+    if (_isTransfer && _entityId(_destinationAccount?['_id']) == null) {
+      setState(
+        () => _actionError = 'Choose a destination account before saving.',
+      );
+      return;
+    }
+    if (_isTransfer &&
+        _entityId(_destinationAccount?['_id']) == _formAccountId) {
+      setState(
+        () => _actionError =
+            'Choose a destination account different from the source.',
+      );
       return;
     }
 
@@ -436,7 +553,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         'notes': _notesController.text.trim(),
       };
       if (_isTransfer) {
-        payload['toAccountId'] = _entityId(_details['toAccountId']);
+        payload['toAccountId'] = _entityId(_destinationAccount?['_id']);
       } else {
         payload['categoryId'] = _entityId(_category?['_id']);
         payload['subcategoryId'] = _entityId(_subcategory?['_id']);
@@ -449,12 +566,58 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         _saveTransactionId ?? widget.transaction.id,
         payload,
       );
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) _popWithResult(true);
     } on Exception catch (error) {
       if (mounted) setState(() => _actionError = error.toString());
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  Future<bool> _confirmDiscardChanges() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: const Text(
+          'Your edits have not been saved. Do you want to discard them?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _discardAndPop() async {
+    if (_isConfirmingDiscard || _isSaving) return;
+    _isConfirmingDiscard = true;
+    late final bool shouldDiscard;
+    try {
+      shouldDiscard = !_hasUnsavedChanges || await _confirmDiscardChanges();
+    } finally {
+      _isConfirmingDiscard = false;
+    }
+    if (!shouldDiscard || !mounted) return;
+    _popWithResult(false);
+  }
+
+  void _popWithResult(bool result) {
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop(result);
+    });
   }
 
   Future<void> _confirmDelete() async {
@@ -491,7 +654,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         widget.accountId,
         _saveTransactionId ?? widget.transaction.id,
       );
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) _popWithResult(true);
     } on Exception catch (error) {
       if (mounted) setState(() => _actionError = error.toString());
     } finally {
@@ -507,142 +670,122 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         : _isTransfer
         ? AppTheme.transferFor(context)
         : AppTheme.expenseFor(context);
-    final categoryName = _entityName(_category) ?? '—';
-    final subcategoryName = _entityName(_subcategory) ?? '—';
+    final categoryName =
+        _entityName(_category) ?? (_isEditing ? 'Choose category' : '—');
+    final subcategoryName =
+        _entityName(_subcategory) ?? (_isEditing ? 'Choose subcategory' : '—');
     final paymentName =
         _entityName(_creditCard) ??
         _entityName(_paymentType) ??
-        widget.transaction.paymentType ??
-        (_isTransfer ? 'Bank transfer' : '—');
+        (_isTransfer
+            ? 'Bank transfer'
+            : _isEditing
+            ? 'Choose payment type'
+            : widget.transaction.paymentType ?? '—');
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Transaction details'),
-        actions: [
-          if (_hasLoadedDetails && !_isEditing && !_isSharedExpense)
-            IconButton(
-              tooltip: 'Edit transaction',
-              onPressed: _beginEditing,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-          if (_hasLoadedDetails && !_isEditing)
-            IconButton(
-              tooltip: 'Delete transaction',
-              onPressed: _isDeleting ? null : _confirmDelete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_loadError != null)
-                    _MessageCard(
-                      message:
-                          'Could not load complete transaction details. $_loadError',
-                      action: 'Retry',
-                      onPressed: _loadTransaction,
-                    ),
-                  if (_lookupError != null)
-                    _MessageCard(
-                      message: 'Could not load form options. $_lookupError',
-                      action: 'Retry',
-                      onPressed: _loadLookups,
-                    ),
-                  if (_actionError != null)
-                    _MessageCard(message: _actionError!),
-                  _TransactionHero(
-                    type: _type,
-                    amount: _amount,
-                    color: transactionColor,
-                    category: categoryName,
-                    icon: _isTransfer ? 'transfer' : _category?['icon'],
-                  ),
-                  const SizedBox(height: 14),
-                  if (_isSharedExpense)
-                    const _MessageCard(
-                      message: 'This shared expense must be edited through its repayment.',
-                    ),
-                  if (_isEditing) ...[
-                    _buildForm(
-                      context,
-                      categoryName,
-                      subcategoryName,
-                      paymentName,
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _isSaving
-                                ? null
-                                : () => setState(() {
-                                    _isEditing = false;
-                                    _actionError = null;
-                                  }),
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _isSaving ? null : _save,
-                            icon: _isSaving
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.check),
-                            label: Text(
-                              _isSaving ? 'Saving...' : 'Save changes',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ] else ...[
-                    _buildDetails(
-                      context,
-                      categoryName,
-                      subcategoryName,
-                      paymentName,
-                    ),
-                    const SizedBox(height: 18),
-                    if (_hasLoadedDetails && !_isSharedExpense)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _isDeleting ? null : _confirmDelete,
-                              icon: const Icon(Icons.delete_outline),
-                              label: const Text('Delete'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: theme.colorScheme.error,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: _beginEditing,
-                              icon: const Icon(Icons.edit_outlined),
-                              label: const Text('Edit transaction'),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ],
+    return PopScope<Object?>(
+      canPop: _allowPop || !_isEditing || !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_allowPop && _isEditing && _hasUnsavedChanges) {
+          _discardAndPop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Transaction Details'),
+              Text(
+                'Review and update transaction details.',
+                style: theme.textTheme.bodySmall,
               ),
-            ),
+            ],
+          ),
+          actions: [
+            if (_hasLoadedDetails)
+              IconButton(
+                tooltip: 'Delete transaction',
+                onPressed: _isDeleting ? null : _confirmDelete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_loadError != null)
+                      _MessageCard(
+                        message:
+                            'Could not load complete transaction details. $_loadError',
+                        action: 'Retry',
+                        onPressed: _loadTransaction,
+                      ),
+                    if (_lookupError != null)
+                      _MessageCard(
+                        message: 'Could not load form options. $_lookupError',
+                        action: 'Retry',
+                        onPressed: _loadLookups,
+                      ),
+                    if (_actionError != null)
+                      _MessageCard(message: _actionError!),
+                    _TransactionTypeBar(
+                      type: _type,
+                      color: transactionColor,
+                      enabled:
+                          _isEditing &&
+                          !_isSharedExpense &&
+                          !_isLoadingLookups &&
+                          !_isSaving,
+                      onChanged: _selectType,
+                    ),
+                    const SizedBox(height: 14),
+                    if (_isSharedExpense)
+                      const _MessageCard(
+                        message: 'This shared expense must be edited through its repayment.',
+                      ),
+                    if (_isEditing) ...[
+                      _buildForm(
+                        context,
+                        categoryName,
+                        subcategoryName,
+                        paymentName,
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton.icon(
+                        onPressed: _isSaving ? null : _save,
+                        icon: _isSaving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.check),
+                        label: Text(_isSaving ? 'Saving...' : 'Save changes'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        onPressed: _isSaving ? null : _discardAndPop,
+                        child: const Text('Cancel'),
+                      ),
+                    ] else ...[
+                      _buildDetails(
+                        context,
+                        categoryName,
+                        subcategoryName,
+                        paymentName,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+      ),
     );
   }
 
@@ -660,31 +803,42 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
     return Container(
       decoration: _cardDecoration(context),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _DetailRow(
-            label: 'Date and time',
-            value: _dateFormat.format(_date),
-            icon: Icons.schedule_outlined,
-          ),
-          _DetailRow(
+          _ReadOnlyField(
             label: 'Amount',
             value: _currencyFormat.format(_amount),
-            icon: Icons.payments_outlined,
+          ),
+          const SizedBox(height: 12),
+          _ReadOnlyField(
+            label: 'Date & time',
+            value: _dateFormat.format(_date),
           ),
           if (!_isTransfer) ...[
-            _DetailRow(
-              label: 'Category',
-              value: categoryName,
-              icon: _categoryIcon(_category?['icon']),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _ReadOnlyField(
+                    label: 'Category',
+                    value: categoryName,
+                    icon: _categoryIcon(_category?['icon']),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _ReadOnlyField(
+                    label: 'Subcategory',
+                    value: subcategoryName,
+                    icon: Icons.expand_more,
+                  ),
+                ),
+              ],
             ),
-            _DetailRow(
-              label: 'Subcategory',
-              value: subcategoryName,
-              icon: Icons.subdirectory_arrow_right,
-            ),
-            _DetailRow(
+            const SizedBox(height: 12),
+            _ReadOnlyField(
               label: 'Payment type',
               value: paymentName,
               icon: _paymentIcon(
@@ -693,35 +847,33 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               ),
             ),
           ] else ...[
-            _DetailRow(
+            const SizedBox(height: 12),
+            _ReadOnlyField(
               label: 'From account',
               value: _entityName(account) ?? widget.accountId,
-              icon: Icons.account_balance_wallet_outlined,
             ),
-            _DetailRow(
+            const SizedBox(height: 12),
+            _ReadOnlyField(
               label: 'To account',
               value: _entityName(destination) ?? '—',
-              icon: Icons.account_balance_outlined,
             ),
           ],
-          _DetailRow(
-            label: 'Balance after transaction',
-            value: _currencyFormat.format(balance),
-            icon: Icons.account_balance_outlined,
-          ),
-          _DetailRow(
+          const SizedBox(height: 12),
+          _ReadOnlyField(
             label: 'Description',
             value: _descriptionController.text.trim().isEmpty
                 ? 'No description'
                 : _descriptionController.text.trim(),
-            icon: Icons.notes_outlined,
           ),
-          if (_notesController.text.trim().isNotEmpty)
-            _DetailRow(
-              label: 'Notes',
-              value: _notesController.text.trim(),
-              icon: Icons.sticky_note_2_outlined,
-            ),
+          if (_notesController.text.trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _ReadOnlyField(label: 'Notes', value: _notesController.text.trim()),
+          ],
+          const SizedBox(height: 12),
+          _ReadOnlyField(
+            label: 'Balance after transaction',
+            value: _currencyFormat.format(balance),
+          ),
         ],
       ),
     );
@@ -735,39 +887,49 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   ) {
     return Container(
       decoration: _cardDecoration(context),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _EditField(
             label: 'Amount',
-            value: _currencyFormat.format(_amount),
-            icon: Icons.calculate_outlined,
+            value: '₹ ${_formatCalculation(_amount)}',
+            icon: Icons.currency_rupee,
+            trailingIcon: Icons.calculate_outlined,
             onPressed: _showCalculator,
           ),
           const SizedBox(height: 14),
           _EditField(
-            label: 'Date and time',
+            label: 'Date & time',
             value: _dateFormat.format(_date),
             icon: Icons.calendar_month_outlined,
+            trailingIcon: Icons.calendar_month_outlined,
             onPressed: _selectDateTime,
           ),
           if (!_isTransfer) ...[
             const SizedBox(height: 14),
-            _EditField(
-              label: 'Category',
-              value: categoryName,
-              icon: _categoryIcon(_category?['icon']),
-              onPressed: _isLoadingLookups ? null : _selectCategory,
-            ),
-            const SizedBox(height: 14),
-            _EditField(
-              label: 'Subcategory',
-              value: subcategoryName,
-              icon: Icons.subdirectory_arrow_right,
-              onPressed: _category == null || _isLoadingLookups
-                  ? null
-                  : _selectSubcategory,
+            Row(
+              children: [
+                Expanded(
+                  child: _EditField(
+                    label: 'Category',
+                    value: categoryName,
+                    icon: _categoryIcon(_category?['icon']),
+                    onPressed: _isLoadingLookups ? null : _selectCategory,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _EditField(
+                    label: 'Subcategory',
+                    value: subcategoryName,
+                    icon: Icons.expand_more,
+                    onPressed: _category == null || _isLoadingLookups
+                        ? null
+                        : _selectSubcategory,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             _EditField(
@@ -779,27 +941,39 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               ),
               onPressed: _isLoadingLookups ? null : _selectPaymentType,
             ),
+          ] else ...[
+            const SizedBox(height: 14),
+            _EditField(
+              label: 'To account',
+              value:
+                  _entityName(_destinationAccount) ??
+                  'Choose destination account',
+              icon: Icons.account_balance_outlined,
+              onPressed: _isLoadingLookups ? null : _selectDestinationAccount,
+            ),
           ],
           const SizedBox(height: 14),
+          Text('Description', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
           TextField(
             controller: _descriptionController,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Description',
-              prefixIcon: Icon(Icons.notes_outlined),
+            onChanged: (_) => setState(() {}),
+            decoration: _textFieldDecoration(
+              context,
+              hintText: 'Enter description',
             ),
           ),
           const SizedBox(height: 14),
+          Text('Notes', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
           TextField(
             controller: _notesController,
             textCapitalization: TextCapitalization.sentences,
-            minLines: 2,
+            minLines: 1,
             maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Notes',
-              alignLabelWithHint: true,
-              prefixIcon: Icon(Icons.sticky_note_2_outlined),
-            ),
+            onChanged: (_) => setState(() {}),
+            decoration: _textFieldDecoration(context, hintText: 'Add notes...'),
           ),
         ],
       ),
@@ -807,136 +981,137 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 }
 
-class _TransactionHero extends StatelessWidget {
-  const _TransactionHero({
+class _TransactionTypeBar extends StatelessWidget {
+  const _TransactionTypeBar({
     required this.type,
-    required this.amount,
     required this.color,
-    required this.category,
-    required this.icon,
+    required this.enabled,
+    required this.onChanged,
   });
 
   final String type;
-  final double amount;
   final Color color;
-  final String category;
-  final Object? icon;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final selectedType = type.startsWith('transfer')
+        ? 'transfer'
+        : type == 'income'
+        ? 'income'
+        : 'expense';
+    const options = [
+      ('expense', 'Expense', Icons.shopping_cart_outlined),
+      ('income', 'Income', Icons.south_outlined),
+      ('transfer', 'Transfer', Icons.swap_horiz),
+    ];
+
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        gradient: AppTheme.cardGradientFor(context),
-        borderRadius: BorderRadius.circular(20),
+        color: _surfaceColor(context),
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(color: _borderColor(context)),
       ),
       child: Row(
         children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .14),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: Icon(_categoryIcon(icon), color: color, size: 25),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _typeLabel(type),
-                  style: TextStyle(
-                    color: _secondaryColor(context),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+          for (final (value, label, icon) in options)
+            Expanded(
+              child: Material(
+                color: value == selectedType
+                    ? color.withValues(alpha: .12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+                child: InkWell(
+                  onTap: enabled ? () => onChanged(value) : null,
+                  borderRadius: BorderRadius.circular(11),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          icon,
+                          size: 17,
+                          color: value == selectedType
+                              ? color
+                              : _secondaryColor(context),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: value == selectedType
+                                  ? color
+                                  : _secondaryColor(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  category,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _textColor(context),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '${type == 'income' || type == 'transfer-in'
-                    ? '+'
-                    : type.startsWith('transfer')
-                    ? ''
-                    : '-'}${_currencyFormat.format(amount)}',
-                style: TextStyle(
-                  color: color,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
+class _ReadOnlyField extends StatelessWidget {
+  const _ReadOnlyField({required this.label, required this.value, this.icon});
 
   final String label;
   final String value;
-  final IconData icon;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 19, color: AppTheme.primaryFor(context)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: _mutedColor(context),
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: _textColor(context),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: _fieldFillColor(context),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _borderColor(context)),
           ),
-        ],
-      ),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: AppTheme.primaryFor(context)),
+                const SizedBox(width: 9),
+              ],
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _textColor(context),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -946,12 +1121,14 @@ class _EditField extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.trailingIcon,
     required this.onPressed,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final IconData? trailingIcon;
   final VoidCallback? onPressed;
 
   @override
@@ -967,6 +1144,8 @@ class _EditField extends StatelessWidget {
             alignment: Alignment.centerLeft,
             minimumSize: const Size.fromHeight(52),
             padding: const EdgeInsets.symmetric(horizontal: 12),
+            foregroundColor: _textColor(context),
+            side: BorderSide(color: _borderColor(context)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -974,7 +1153,7 @@ class _EditField extends StatelessWidget {
           child: Row(
             children: [
               Icon(icon, size: 19, color: AppTheme.primaryFor(context)),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   value,
@@ -984,8 +1163,9 @@ class _EditField extends StatelessWidget {
                 ),
               ),
               Icon(
-                Icons.expand_more,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                trailingIcon ?? Icons.expand_more,
+                size: 18,
+                color: AppTheme.primaryFor(context),
               ),
             ],
           ),
@@ -1180,10 +1360,8 @@ class _AmountCalculatorDialogState extends State<_AmountCalculatorDialog> {
           children: [
             TextField(
               controller: _controller,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
-              ),
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.done,
               textAlign: TextAlign.right,
               style: theme.textTheme.headlineSmall,
               decoration: const InputDecoration(
@@ -1191,6 +1369,7 @@ class _AmountCalculatorDialogState extends State<_AmountCalculatorDialog> {
                 prefixText: '₹ ',
               ),
               onChanged: (_) => setState(() => _error = null),
+              onSubmitted: (_) => _append('='),
             ),
             const SizedBox(height: 12),
             GridView.count(
@@ -1206,16 +1385,24 @@ class _AmountCalculatorDialogState extends State<_AmountCalculatorDialog> {
                     onPressed: () => _append(button),
                     style: OutlinedButton.styleFrom(
                       padding: EdgeInsets.zero,
-                      foregroundColor:
-                          const {'÷', '×', '−', '+'}.contains(button)
+                      backgroundColor: button == '='
+                          ? AppTheme.primaryFor(context).withValues(alpha: .1)
+                          : _surfaceColor(context),
+                      foregroundColor: button == '='
                           ? AppTheme.primaryFor(context)
+                          : const {'C', '⌫'}.contains(button)
+                          ? _secondaryColor(context)
                           : _textColor(context),
+                      side: BorderSide(color: _borderColor(context)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     child: Text(
                       button,
                       style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -1401,13 +1588,6 @@ double _number(Object? value, double fallback) {
   return double.tryParse(value?.toString() ?? '') ?? fallback;
 }
 
-String _typeLabel(String type) => switch (type) {
-  'transfer-in' || 'transfer-out' => 'Transfer',
-  'income' => 'Income',
-  'expense' => 'Expense',
-  _ => type.isEmpty ? 'Transaction' : type,
-};
-
 IconData _categoryIcon(Object? identifier) => switch (identifier) {
   'food' => Icons.restaurant_menu,
   'groceries' => Icons.shopping_cart_outlined,
@@ -1462,6 +1642,62 @@ BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
   border: Border.all(color: _borderColor(context)),
 );
 
+InputDecoration _textFieldDecoration(
+  BuildContext context, {
+  required String hintText,
+}) {
+  final border = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: BorderSide(color: _borderColor(context)),
+  );
+  return InputDecoration(
+    hintText: hintText,
+    filled: true,
+    fillColor: _fieldFillColor(context),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+    border: border,
+    enabledBorder: border,
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: AppTheme.primaryFor(context), width: 1.5),
+    ),
+  );
+}
+
+ThemeData _dateTimePickerTheme(BuildContext context) {
+  final theme = Theme.of(context);
+  final isDark = AppTheme.isDark(context);
+  final pickerSurface = isDark
+      ? AppTheme.backgroundTertiary
+      : AppTheme.lightBackgroundSecondary;
+  final headerColor = isDark ? AppTheme.cardElevated : AppTheme.primaryDark;
+  return theme.copyWith(
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: theme.colorScheme.surface,
+      headerBackgroundColor: headerColor,
+      headerForegroundColor: isDark ? AppTheme.textPrimary : Colors.white,
+      todayBorder: BorderSide(color: theme.colorScheme.primary),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: theme.colorScheme.surface,
+      dialBackgroundColor: pickerSurface,
+      dialHandColor: theme.colorScheme.primary,
+      dialTextColor: theme.colorScheme.onSurface,
+      hourMinuteColor: pickerSurface,
+      hourMinuteTextColor: theme.colorScheme.onSurface,
+      dayPeriodColor: pickerSurface,
+      dayPeriodTextColor: theme.colorScheme.onSurface,
+      entryModeIconColor: theme.colorScheme.primary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    ),
+  );
+}
+
+Color _fieldFillColor(BuildContext context) => AppTheme.isDark(context)
+    ? AppTheme.backgroundSecondary
+    : AppTheme.lightBackgroundSecondary;
+
 final _currencyFormat = NumberFormat.currency(
   locale: 'en_IN',
   symbol: '₹',
@@ -1475,9 +1711,6 @@ Color _textColor(BuildContext context) =>
 Color _secondaryColor(BuildContext context) => AppTheme.isDark(context)
     ? AppTheme.textSecondary
     : AppTheme.lightTextSecondary;
-
-Color _mutedColor(BuildContext context) =>
-    AppTheme.isDark(context) ? AppTheme.textMuted : AppTheme.lightTextMuted;
 
 Color _surfaceColor(BuildContext context) =>
     AppTheme.isDark(context) ? AppTheme.card : AppTheme.lightCard;

@@ -73,47 +73,29 @@ class _AppLayoutState extends State<AppLayout> {
       color: background,
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.only(bottom: 6),
+        minimum: const EdgeInsets.only(bottom: 4),
         child: SizedBox(
-          height: 92,
-          child: Column(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      for (var index = 0; index < destinations.length; index++)
-                        Expanded(
-                          child: _buildBottomNavigationItem(
-                            item: destinations[index],
-                            selected: index == activeIndex,
-                            selectedColor: selectedColor,
-                            unselectedColor: unselectedColor,
-                            selectedBackground: isDark
-                                ? const Color(0xFF0B4A52)
-                                : const Color(0xFFDDF5EF),
-                          ),
-                        ),
-                    ],
+          key: const ValueKey('app-bottom-navigation'),
+          height: 64,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                for (var index = 0; index < destinations.length; index++)
+                  Expanded(
+                    child: _buildBottomNavigationItem(
+                      item: destinations[index],
+                      selected: index == activeIndex,
+                      selectedColor: selectedColor,
+                      unselectedColor: unselectedColor,
+                      selectedBackground: isDark
+                          ? const Color(0xFF0B4A52)
+                          : const Color(0xFFDDF5EF),
+                    ),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 3, bottom: 4),
-                child: Container(
-                  width: 260,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFFCBD5E1)
-                        : const Color(0xFF7C8796),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -130,31 +112,31 @@ class _AppLayoutState extends State<AppLayout> {
     final label = item.label == 'Dashboard' ? 'Home' : item.label;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
       child: Material(
         color: selected ? selectedBackground : Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(14),
           onTap: () => widget.onSectionSelected(item.label),
           child: SizedBox(
-            height: 74,
+            height: 60,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
                   item.icon,
-                  size: 29,
+                  size: 22,
                   color: selected ? selectedColor : unselectedColor,
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 3),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: selected ? selectedColor : unselectedColor,
-                    fontSize: 13,
+                    fontSize: 11,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
@@ -221,12 +203,13 @@ class _AppLayoutState extends State<AppLayout> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     return PreferredSize(
-      preferredSize: Size.fromHeight(compact ? 84 : 64),
+      preferredSize: Size.fromHeight(compact ? 64 : 52),
       child: Material(
         color: AppTheme.backgroundSecondary,
         child: Container(
-          height: compact ? 84 : 64,
-          padding: EdgeInsets.symmetric(horizontal: compact ? 24 : 16),
+          key: const ValueKey('app-topbar'),
+          height: compact ? 64 : 52,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(color: theme.colorScheme.outlineVariant),
@@ -246,10 +229,10 @@ class _AppLayoutState extends State<AppLayout> {
                   onPressed: () => setState(() => _isCollapsed = !_isCollapsed),
                   icon: const Icon(Icons.menu),
                 ),
-              SizedBox(width: compact ? 16 : 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
+                  constraints: const BoxConstraints(maxWidth: 640),
                   child: TextField(
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
@@ -260,7 +243,14 @@ class _AppLayoutState extends State<AppLayout> {
                       fillColor: theme.brightness == Brightness.dark
                           ? const Color(0xFF20364D)
                           : const Color(0xFFF8FAFC),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 4,
+                        horizontal: 12,
+                      ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 36,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide(
@@ -287,7 +277,7 @@ class _AppLayoutState extends State<AppLayout> {
                 ),
               ),
               PopupMenuButton<String>(
-                tooltip: 'Account menu',
+                tooltip: 'Open profile',
                 onSelected: (value) {
                   if (value == 'logout') {
                     widget.onLogout();
@@ -299,23 +289,42 @@ class _AppLayoutState extends State<AppLayout> {
                   PopupMenuItem<String>(
                     enabled: false,
                     child: SizedBox(
-                      width: 190,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      width: 220,
+                      child: Row(
                         children: [
-                          Text(
-                            widget.userName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: AppTheme.primaryFor(context),
+                            child: Text(
+                              widget.userName.isEmpty
+                                  ? '?'
+                                  : widget.userName[0].toUpperCase(),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            widget.userEmail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  widget.userName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  widget.userEmail,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
                             ),
                           ),
                         ],

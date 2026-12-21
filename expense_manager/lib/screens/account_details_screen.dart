@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
-import 'all_transactions_screen.dart';
+import '../widgets/compact_back_button.dart';
 import 'transaction_detail_screen.dart';
 
 enum _AccountPeriod { weekly, monthly, yearly }
@@ -17,6 +17,7 @@ class AccountDetailsScreen extends StatefulWidget {
     this.loadTransactions,
     this.loadSummary,
     this.transactionRepository,
+    this.appLayoutBuilder,
     super.key,
   });
 
@@ -36,6 +37,7 @@ class AccountDetailsScreen extends StatefulWidget {
   })?
   loadSummary;
   final TransactionDetailRepository? transactionRepository;
+  final Widget Function(Widget child)? appLayoutBuilder;
 
   @override
   State<AccountDetailsScreen> createState() => _AccountDetailsScreenState();
@@ -223,6 +225,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
           accountId: widget.account.id,
           transaction: transaction,
           repository: widget.transactionRepository,
+          appLayoutBuilder: widget.appLayoutBuilder,
         ),
       ),
     );
@@ -238,6 +241,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
         builder: (_) => TransactionDetailScreen.newTransaction(
           accountId: widget.account.id,
           repository: widget.transactionRepository,
+          appLayoutBuilder: widget.appLayoutBuilder,
         ),
       ),
     );
@@ -345,196 +349,168 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 104),
             children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: _surfaceColor(context),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _borderColor(context)),
-                  ),
-                  child: IconButton(
-                    tooltip: 'Back to dashboard',
-                    onPressed: widget.onBack,
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ACCOUNT DETAILS',
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    CompactBackButton(
+                      tooltip: 'Back to dashboard',
+                      onPressed: widget.onBack,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            account.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _textColor(context),
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryFor(context)
+                            .withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: AppTheme.primaryFor(context)
+                              .withValues(alpha: .24),
+                        ),
+                      ),
+                      child: Text(
+                        _accountTypeLabel(account.type),
                         style: TextStyle(
                           color: AppTheme.primaryFor(context),
                           fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        account.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _textColor(context),
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryFor(context).withValues(alpha: .10),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: AppTheme.primaryFor(context)
-                          .withValues(alpha: .24),
                     ),
-                  ),
-                  child: Text(
-                    _accountTypeLabel(account.type),
-                    style: TextStyle(
-                      color: AppTheme.primaryFor(context),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _PeriodSelector(
-              period: _period,
-              label: _periodLabel,
-              canMoveForward: _canMoveForward,
-              onSelect: _selectPeriod,
-              onMove: _movePeriod,
-            ),
-          ),
-          if (_summaryError != null) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _TransactionMessage(
-                message: 'Could not load period summary. $_summaryError',
-                actionLabel: 'Retry',
-                onAction: _loadSummary,
               ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _AccountBalanceCard(
-              account: account,
-              summary: _summary,
-              periodUnit: periodUnit,
-              isSummaryLoading: _isSummaryLoading,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _AccountBudgetCard(account: account),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _AccountActionButton(
-                    label: 'Budget',
-                    icon: Icons.account_balance_wallet_outlined,
-                    onPressed: () => widget.onNavigate('Budgets'),
-                  ),
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _PeriodSelector(
+                  period: _period,
+                  label: _periodLabel,
+                  canMoveForward: _canMoveForward,
+                  onSelect: _selectPeriod,
+                  onMove: _movePeriod,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _AccountActionButton(
-                    label: 'Analytics',
-                    icon: Icons.bar_chart_outlined,
-                    onPressed: () => widget.onNavigate('Reports'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _AccountActionButton(
-                    label: 'Settings',
-                    icon: Icons.settings_outlined,
-                    onPressed: () => widget.onNavigate('Settings'),
+              ),
+              if (_summaryError != null) ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _TransactionMessage(
+                    message: 'Could not load period summary. $_summaryError',
+                    actionLabel: 'Retry',
+                    onAction: _loadSummary,
                   ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Recent transactions',
-                        style: TextStyle(
-                          color: _textColor(context),
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${periodTransactions.length} in $_periodLabel',
-                        style: TextStyle(
-                          color: _mutedColor(context),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _AccountBalanceCard(
+                  account: account,
+                  summary: _summary,
+                  periodUnit: periodUnit,
+                  isSummaryLoading: _isSummaryLoading,
                 ),
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => AllTransactionsScreen(
-                          account: account,
-                          transactionRepository: widget.transactionRepository,
-                        ),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _AccountBudgetCard(account: account),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _AccountActionButton(
+                        label: 'Budget',
+                        icon: Icons.account_balance_wallet_outlined,
+                        onPressed: () => widget.onNavigate('Budgets'),
                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.arrow_forward, size: 16),
-                  label: const Text('Show all'),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 40),
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _AccountActionButton(
+                        label: 'Analytics',
+                        icon: Icons.bar_chart_outlined,
+                        onPressed: () => widget.onNavigate('Reports'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _AccountActionButton(
+                        label: 'Settings',
+                        icon: Icons.settings_outlined,
+                        onPressed: () => widget.onNavigate('Settings'),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
+              ),
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Recent transactions',
+                            style: TextStyle(
+                              color: _textColor(context),
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${periodTransactions.length} in $_periodLabel',
+                            style: TextStyle(
+                              color: _mutedColor(context),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => widget.onNavigate('Transactions'),
+                      icon: const Icon(Icons.arrow_forward, size: 16),
+                      label: const Text('Show all'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 40),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
               ...transactionRows,
             ],
           ),

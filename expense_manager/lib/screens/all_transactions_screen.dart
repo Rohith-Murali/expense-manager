@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/compact_back_button.dart';
 import '../widgets/transaction_card.dart';
 import 'transaction_detail_screen.dart';
 
@@ -12,6 +13,8 @@ class AllTransactionsScreen extends StatefulWidget {
     required this.account,
     this.loadTransactions,
     this.transactionRepository,
+    this.onBack,
+    this.appLayoutBuilder,
     super.key,
   });
 
@@ -19,6 +22,8 @@ class AllTransactionsScreen extends StatefulWidget {
   final Future<List<AccountTransaction>> Function(String accountId)?
   loadTransactions;
   final TransactionDetailRepository? transactionRepository;
+  final VoidCallback? onBack;
+  final Widget Function(Widget child)? appLayoutBuilder;
 
   @override
   State<AllTransactionsScreen> createState() => _AllTransactionsScreenState();
@@ -494,6 +499,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
           accountId: widget.account.id,
           transaction: transaction,
           repository: widget.transactionRepository,
+          appLayoutBuilder: widget.appLayoutBuilder,
         ),
       ),
     );
@@ -503,6 +509,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final onBack = widget.onBack;
     final transactions = _filteredTransactions;
     final groups = _groupTransactions(transactions);
     final transactionRows = <Widget>[];
@@ -542,10 +549,30 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
       }
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('All Transactions')),
-      body: Column(
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      child: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+            child: Row(
+              children: [
+                if (onBack != null)
+                  CompactBackButton(
+                    tooltip: 'Back to account',
+                    onPressed: onBack,
+                  ),
+                Expanded(
+                  child: Text(
+                    'All Transactions',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
@@ -564,6 +591,15 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                   decoration: InputDecoration(
                     hintText: 'Search transactions',
                     prefixIcon: const Icon(Icons.search),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
                     suffixIcon: _searchController.text.isEmpty
                         ? null
                         : IconButton(
@@ -572,6 +608,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                               _searchController.clear();
                               setState(() {});
                             },
+                            visualDensity: VisualDensity.compact,
                             icon: const Icon(Icons.close),
                           ),
                   ),

@@ -4,6 +4,7 @@ import '../services/auth_service.dart';
 import '../services/dashboard_service.dart';
 import '../widgets/app_layout.dart';
 import 'account_details_screen.dart';
+import 'all_transactions_screen.dart';
 import 'dashboard_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -25,6 +26,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String _selectedSection = 'Dashboard';
   DashboardAccount? _openedAccount;
+  bool _showAllTransactions = false;
   bool _isLoggingOut = false;
 
   Future<void> _logout() async {
@@ -43,13 +45,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _selectSection(String section) {
     setState(() {
-      _openedAccount = null;
-      _selectedSection = section;
+      if (section == 'Transactions' && _openedAccount != null) {
+        _showAllTransactions = true;
+      } else {
+        _openedAccount = null;
+        _showAllTransactions = false;
+        _selectedSection = section;
+      }
     });
   }
 
   void _openAccount(DashboardAccount account) {
-    setState(() => _openedAccount = account);
+    setState(() {
+      _openedAccount = account;
+      _showAllTransactions = false;
+    });
   }
 
   @override
@@ -57,19 +67,42 @@ class _HomeScreenState extends State<HomeScreen> {
     final name = widget.user['name'] as String? ?? 'there';
     final email = widget.user['email'] as String? ?? '';
 
+    Widget wrapInAppLayout(Widget child) => AppLayout(
+      userName: name,
+      userEmail: email,
+      selectedSection: _showAllTransactions ? 'Transactions' : _selectedSection,
+      onSectionSelected: (section) {
+        Navigator.of(context).maybePop();
+        _selectSection(section);
+      },
+      onLogout: _isLoggingOut ? () {} : _logout,
+      onToggleTheme: widget.onToggleTheme,
+      child: child,
+    );
+
     return AppLayout(
       userName: name,
       userEmail: email,
-      selectedSection: _selectedSection,
+      selectedSection: _showAllTransactions ? 'Transactions' : _selectedSection,
       onSectionSelected: _selectSection,
       onLogout: _isLoggingOut ? () {} : _logout,
       onToggleTheme: widget.onToggleTheme,
       child: _openedAccount != null
-          ? AccountDetailsScreen(
-              account: _openedAccount!,
-              onBack: () => setState(() => _openedAccount = null),
-              onNavigate: _selectSection,
-            )
+          ? _showAllTransactions
+                ? AllTransactionsScreen(
+                    account: _openedAccount!,
+                    onBack: () => setState(() => _showAllTransactions = false),
+                    appLayoutBuilder: wrapInAppLayout,
+                  )
+                : AccountDetailsScreen(
+                    account: _openedAccount!,
+                    onBack: () => setState(() {
+                      _openedAccount = null;
+                      _showAllTransactions = false;
+                    }),
+                    onNavigate: _selectSection,
+                    appLayoutBuilder: wrapInAppLayout,
+                  )
           : _selectedSection == 'Dashboard'
           ? DashboardScreen(
               userName: name,

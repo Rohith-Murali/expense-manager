@@ -4,18 +4,21 @@ import 'package:material_ui/material_ui.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/compact_back_button.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
     required this.accountId,
     required this.transaction,
     this.repository,
+    this.appLayoutBuilder,
     super.key,
   }) : isNewTransaction = false;
 
   const TransactionDetailScreen.newTransaction({
     required this.accountId,
     this.repository,
+    this.appLayoutBuilder,
     super.key,
   }) : transaction = const AccountTransaction(
          id: '',
@@ -30,6 +33,7 @@ class TransactionDetailScreen extends StatefulWidget {
   final String accountId;
   final AccountTransaction transaction;
   final TransactionDetailRepository? repository;
+  final Widget Function(Widget child)? appLayoutBuilder;
   final bool isNewTransaction;
 
   @override
@@ -736,6 +740,155 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             ? 'Choose payment type'
             : widget.transaction.paymentType ?? '—');
 
+    final page = Scaffold(
+      appBar: AppBar(
+        leadingWidth: 40,
+        leading: CompactBackButton(
+          tooltip: 'Back',
+          size: 32,
+          onPressed: () {
+            Navigator.of(context).maybePop();
+          },
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.isNewTransaction
+                  ? 'New Transaction'
+                  : 'Transaction Details',
+            ),
+            Text(
+              widget.isNewTransaction
+                  ? 'Add a transaction to this account.'
+                  : 'Review and update transaction details.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          if (_hasLoadedDetails && !widget.isNewTransaction)
+            IconButton(
+              tooltip: 'Delete transaction',
+              onPressed: _isDeleting ? null : _confirmDelete,
+              color: AppTheme.expenseFor(context),
+              icon: const Icon(Icons.delete_outline),
+            ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_loadError != null)
+                    _MessageCard(
+                      message:
+                          'Could not load complete transaction details. $_loadError',
+                      action: 'Retry',
+                      onPressed: _loadTransaction,
+                    ),
+                  if (_lookupError != null)
+                    _MessageCard(
+                      message: 'Could not load form options. $_lookupError',
+                      action: 'Retry',
+                      onPressed: _loadLookups,
+                    ),
+                  if (_actionError != null)
+                    _MessageCard(message: _actionError!),
+                  _TransactionTypeBar(
+                    type: _type,
+                    color: transactionColor,
+                    enabled:
+                        _isEditing &&
+                        !_isSharedExpense &&
+                        !_isLoadingLookups &&
+                        !_isSaving,
+                    onChanged: _selectType,
+                  ),
+                  const SizedBox(height: 14),
+                  if (_isSharedExpense)
+                    const _MessageCard(
+                      message: 'This shared expense must be edited through its repayment.',
+                    ),
+                  if (_isEditing) ...[
+                    _buildForm(
+                      context,
+                      categoryName,
+                      subcategoryName,
+                      paymentName,
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _isSaving ? null : _save,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: _isSaving
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.check, size: 18),
+                            label: Text(
+                              _isSaving
+                                  ? widget.isNewTransaction
+                                        ? 'Creating...'
+                                        : 'Saving...'
+                                  : widget.isNewTransaction
+                                  ? 'Create transaction'
+                                  : 'Save changes',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _isSaving ? null : _discardAndPop,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Cancel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    _buildDetails(
+                      context,
+                      categoryName,
+                      subcategoryName,
+                      paymentName,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+    );
     return PopScope<Object?>(
       canPop: _allowPop || !_isEditing || !_hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) {
@@ -743,116 +896,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           _discardAndPop();
         }
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.isNewTransaction
-                    ? 'New Transaction'
-                    : 'Transaction Details',
-              ),
-              Text(
-                widget.isNewTransaction
-                    ? 'Add a transaction to this account.'
-                    : 'Review and update transaction details.',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
-          actions: [
-            if (_hasLoadedDetails && !widget.isNewTransaction)
-              IconButton(
-                tooltip: 'Delete transaction',
-                onPressed: _isDeleting ? null : _confirmDelete,
-                icon: const Icon(Icons.delete_outline),
-              ),
-          ],
-        ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_loadError != null)
-                      _MessageCard(
-                        message:
-                            'Could not load complete transaction details. $_loadError',
-                        action: 'Retry',
-                        onPressed: _loadTransaction,
-                      ),
-                    if (_lookupError != null)
-                      _MessageCard(
-                        message: 'Could not load form options. $_lookupError',
-                        action: 'Retry',
-                        onPressed: _loadLookups,
-                      ),
-                    if (_actionError != null)
-                      _MessageCard(message: _actionError!),
-                    _TransactionTypeBar(
-                      type: _type,
-                      color: transactionColor,
-                      enabled:
-                          _isEditing &&
-                          !_isSharedExpense &&
-                          !_isLoadingLookups &&
-                          !_isSaving,
-                      onChanged: _selectType,
-                    ),
-                    const SizedBox(height: 14),
-                    if (_isSharedExpense)
-                      const _MessageCard(
-                        message: 'This shared expense must be edited through its repayment.',
-                      ),
-                    if (_isEditing) ...[
-                      _buildForm(
-                        context,
-                        categoryName,
-                        subcategoryName,
-                        paymentName,
-                      ),
-                      const SizedBox(height: 18),
-                      FilledButton.icon(
-                        onPressed: _isSaving ? null : _save,
-                        icon: _isSaving
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.check),
-                        label: Text(
-                          _isSaving
-                              ? widget.isNewTransaction
-                                    ? 'Creating...'
-                                    : 'Saving...'
-                              : widget.isNewTransaction
-                              ? 'Create transaction'
-                              : 'Save changes',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton(
-                        onPressed: _isSaving ? null : _discardAndPop,
-                        child: const Text('Cancel'),
-                      ),
-                    ] else ...[
-                      _buildDetails(
-                        context,
-                        categoryName,
-                        subcategoryName,
-                        paymentName,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-      ),
+      child: widget.appLayoutBuilder?.call(page) ?? page,
     );
   }
 
@@ -1343,7 +1387,7 @@ class _AmountCalculatorDialogState extends State<_AmountCalculatorDialog> {
   void initState() {
     super.initState();
     _controller = TextEditingController(
-      text: widget.initialValue.toStringAsFixed(2),
+      text: _formatCalculation(widget.initialValue),
     );
   }
 
@@ -1568,7 +1612,7 @@ double? _evaluateExpression(String expression) =>
     _ExpressionParser(expression.replaceAll(' ', '')).parse();
 
 String _formatCalculation(double amount) =>
-    double.parse(amount.toStringAsFixed(2)).toString();
+    amount.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
 Map<String, dynamic>? _asMap(Object? value) {
   if (value is Map<String, dynamic>) return value;

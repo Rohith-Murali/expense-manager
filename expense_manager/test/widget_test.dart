@@ -152,12 +152,155 @@ void main() {
       await tester.drag(dashboardList.first, const Offset(0, -900));
       await tester.pumpAndSettle();
       expect(find.text('Everyday account'), findsOneWidget);
+      final accountCard = find
+          .ancestor(
+            of: find.text('Everyday account'),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      expect(tester.getSize(accountCard).height, lessThan(100));
+      final accountName = find.descendant(
+        of: accountCard,
+        matching: find.text('Everyday account'),
+      );
+      final accountBalance = find.descendant(
+        of: accountCard,
+        matching: find.text('₹12,450'),
+      );
+      expect(accountBalance, findsOneWidget);
+      expect(
+        (tester.getRect(accountCard).right -
+                8 -
+                tester.getRect(accountBalance).right)
+            .abs(),
+        lessThan(2),
+      );
+      expect(
+        find.descendant(
+          of: accountCard,
+          matching: find.text('Current balance'),
+        ),
+        findsNothing,
+      );
+      expect(
+        (tester.getRect(accountName).center.dy -
+                tester.getRect(accountBalance).center.dy)
+            .abs(),
+        lessThan(2),
+      );
+      expect(
+        find.descendant(
+          of: accountCard,
+          matching: find.byIcon(Icons.arrow_forward_rounded),
+        ),
+        findsNothing,
+      );
       await tester.tap(find.text('Everyday account'));
       expect(selectedAccount?.id, 'account-1');
 
       await tester.binding.setSurfaceSize(null);
     },
   );
+
+  testWidgets('all transactions shows the app topbar and navbar', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    var returnedToAccount = false;
+    const account = DashboardAccount(
+      id: 'account-1',
+      name: 'Everyday account',
+      type: 'BANK',
+      balance: 1000,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AppLayout(
+          userName: 'Test User',
+          userEmail: 'test@example.com',
+          selectedSection: 'Transactions',
+          onSectionSelected: (_) {},
+          onLogout: () {},
+          onToggleTheme: () {},
+          child: AllTransactionsScreen(
+            account: account,
+            loadTransactions: (_) async => [],
+            onBack: () => returnedToAccount = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Open navigation'), findsOneWidget);
+    expect(find.text('Transactions'), findsOneWidget);
+    expect(find.text('All Transactions'), findsOneWidget);
+    expect(
+      tester.getSize(find.byTooltip('Back to account')),
+      const Size(36, 36),
+    );
+    await tester.tap(find.byTooltip('Back to account'));
+    expect(returnedToAccount, isTrue);
+  });
+
+  testWidgets('transaction details retain the app topbar and navbar', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    const account = DashboardAccount(
+      id: 'account-1',
+      name: 'Everyday account',
+      type: 'BANK',
+      balance: 1000,
+    );
+    final transaction = AccountTransaction(
+      id: 'transaction-1',
+      type: 'expense',
+      amount: 35,
+      date: DateTime(2026, 12, 20),
+      description: 'Lunch',
+      category: 'Food',
+      paymentType: 'UPI',
+      balanceAfter: 965,
+    );
+    Widget appShell(Widget child) => AppLayout(
+      userName: 'Test User',
+      userEmail: 'test@example.com',
+      selectedSection: 'Transactions',
+      onSectionSelected: (_) {},
+      onLogout: () {},
+      onToggleTheme: () {},
+      child: child,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: appShell(
+          AllTransactionsScreen(
+            account: account,
+            loadTransactions: (_) async => [transaction],
+            transactionRepository: _FakeTransactionDetailRepository(),
+            appLayoutBuilder: appShell,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TransactionCard).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Transaction Details'), findsOneWidget);
+    expect(find.byTooltip('Open navigation'), findsOneWidget);
+    expect(find.text('Transactions'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('All Transactions'), findsOneWidget);
+  });
 
   testWidgets('account details page shows selected account transactions', (
     tester,
@@ -224,6 +367,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Long Everyday account name'), findsOneWidget);
+    expect(
+      tester.getSize(find.byTooltip('Back to dashboard')),
+      const Size(36, 36),
+    );
     expect(find.text('Recent transactions'), findsOneWidget);
     expect(find.text('Monthly budget'), findsOneWidget);
     expect(find.text('Total budget'), findsOneWidget);
@@ -237,6 +384,14 @@ void main() {
     await tester.tap(quickAddButton);
     await tester.pumpAndSettle();
     expect(find.text('New Transaction'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.calculate_outlined));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      '0',
+    );
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -289,6 +444,10 @@ void main() {
     expect(find.text('UPI'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Show all'));
+    await tester.tap(find.text('Show all'));
+    expect(selectedSection, 'Transactions');
 
     await tester.ensureVisible(find.text('Analytics'));
     await tester.tap(find.text('Analytics'));
@@ -363,6 +522,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final transactionsSearch = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'Search transactions',
+    );
+    expect(tester.getSize(transactionsSearch).height, lessThan(56));
     expect(find.text('3 transactions found'), findsOneWidget);
     expect(find.text('Thursday, 2 Jan 2025'), findsOneWidget);
     expect(find.text('Wednesday, 1 Jan 2025'), findsOneWidget);
@@ -468,14 +633,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Transaction Details'), findsOneWidget);
+    final transactionBackButton = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Back',
+    );
+    expect(tester.getSize(transactionBackButton), const Size(32, 32));
     expect(find.text('Food'), findsWidgets);
     expect(find.text('Restaurant'), findsOneWidget);
     expect(find.text('UPI'), findsOneWidget);
     expect(find.text('Dinner'), findsWidgets);
     expect(find.text('Edit Transaction'), findsNothing);
-    expect(find.byTooltip('Delete transaction'), findsOneWidget);
+    final deleteButton = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton && widget.tooltip == 'Delete transaction',
+    );
+    expect(deleteButton, findsOneWidget);
+    expect(
+      tester.widget<IconButton>(deleteButton).color,
+      AppTheme.lightExpense,
+    );
+    final saveRect = tester.getRect(
+      find.widgetWithText(FilledButton, 'Save changes'),
+    );
+    final cancelRect = tester.getRect(
+      find.widgetWithText(OutlinedButton, 'Cancel'),
+    );
+    expect(saveRect.top, cancelRect.top);
+    expect(saveRect.right, lessThan(cancelRect.left));
+    expect(saveRect.height, lessThan(48));
 
-    await tester.tap(find.byTooltip('Delete transaction'));
+    await tester.tap(deleteButton);
     await tester.pumpAndSettle();
     expect(find.text('Delete transaction?'), findsOneWidget);
     await tester.tap(
@@ -501,12 +687,22 @@ void main() {
     expect(find.text('Calculate amount'), findsOneWidget);
     final calculatorInput = find.byType(TextField).last;
     expect(tester.widget<TextField>(calculatorInput).readOnly, isFalse);
+    expect(tester.widget<TextField>(calculatorInput).controller!.text, '42.5');
     await tester.enterText(calculatorInput, '20+');
     for (final key in ['2', '3', '=']) {
       await tester.tap(find.text(key));
     }
-    expect(tester.widget<TextField>(calculatorInput).controller!.text, '43.0');
+    expect(tester.widget<TextField>(calculatorInput).controller!.text, '43');
     await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.calculate_outlined));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      '43',
+    );
+    await tester.tap(find.text('Cancel').last);
     await tester.pumpAndSettle();
 
     await tester.pageBack();
@@ -706,11 +902,47 @@ void main() {
       ),
     );
 
+    expect(tester.getSize(find.byKey(const ValueKey('app-topbar'))).height, 64);
+    final topbarSearch = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'Search transactions...',
+    );
+    expect(tester.getSize(topbarSearch).height, lessThan(48));
+    expect(tester.getSize(topbarSearch).width, greaterThan(180));
+    await tester.tap(find.byTooltip('Open profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Taylor'), findsWidgets);
+    expect(find.text('taylor@example.com'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Log out'), findsOneWidget);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(selectedSection, 'Settings');
+
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Transactions'), findsOneWidget);
     expect(find.text('Budgets'), findsOneWidget);
     expect(find.text('Savings'), findsOneWidget);
     expect(find.text('Reports'), findsOneWidget);
+    final bottomNavigation = find.byKey(
+      const ValueKey('app-bottom-navigation'),
+    );
+    expect(tester.getSize(bottomNavigation).height, 64);
+    final navigationIcons = tester.widgetList<Icon>(
+      find.descendant(of: bottomNavigation, matching: find.byType(Icon)),
+    );
+    expect(navigationIcons, hasLength(5));
+    expect(navigationIcons.every((icon) => icon.size == 22), isTrue);
+    final navigationLabels = tester.widgetList<Text>(
+      find.descendant(of: bottomNavigation, matching: find.byType(Text)),
+    );
+    expect(navigationLabels, hasLength(5));
+    expect(
+      navigationLabels.every((label) => label.style?.fontSize == 11),
+      isTrue,
+    );
     await tester.tap(find.text('Budgets'));
     expect(selectedSection, 'Budgets');
   });

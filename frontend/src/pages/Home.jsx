@@ -17,6 +17,7 @@ import { getTransactionStats, getTransactions } from '../services/transactionSer
 import { getBuckets, getGoals, getSavingsSummary } from '../services/savingsService';
 import { logger } from '../utils/logger';
 import {
+  getCombinedAccountBalance,
   getCombinedExpenseTotal,
   getFinancialActivityAccounts,
   getNextCreditCardDue,
@@ -229,10 +230,7 @@ const Home = () => {
     };
   }, []);
 
-  const totalBalance = accounts.reduce(
-    (sum, account) => sum + Number(account.currentBalance || 0),
-    0,
-  );
+  const totalBalance = getCombinedAccountBalance(accounts);
   const availableToSpend = monthlySummary.budget - monthlySummary.expense;
   const budgetUsePercent =
     monthlySummary.budget > 0

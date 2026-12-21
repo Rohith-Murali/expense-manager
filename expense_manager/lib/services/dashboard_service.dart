@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../models/account_type.dart';
 import 'auth_service.dart';
 
 class DashboardDataException implements Exception {
@@ -382,7 +383,11 @@ class DashboardService {
     return DashboardOverview(
       totalBalance: enrichedAccounts.fold(
         0,
-        (total, account) => total + account.balance,
+        (total, account) =>
+            total +
+            (AccountType.contributesToCombinedBalance(account.type)
+                ? account.balance
+                : 0),
       ),
       monthlyIncome: accountResults.fold(
         0,

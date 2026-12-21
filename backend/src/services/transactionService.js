@@ -1316,19 +1316,7 @@ export async function remove(userId, id, accountId) {
  * Get transaction statistics
  */
 export async function getStats(userId, accountId, startDate, endDate) {
-  const account = await assertAccountOwnership(accountId, userId);
-
-  if (account.type === 'INVESTMENTS') {
-    return {
-      income: { total: 0, count: 0 },
-      expense: { total: 0, count: 0 },
-      transferOut: { total: 0, count: 0 },
-      transferIn: { total: 0, count: 0 },
-      creditCardPurchaseMirrorExpense: 0,
-      creditCardExpenses: 0,
-      repaymentReceived: 0,
-    };
-  }
+  await assertAccountOwnership(accountId, userId);
 
   const accountObjectId = new mongoose.Types.ObjectId(accountId);
 
@@ -1454,8 +1442,7 @@ export async function getCategoryWiseAnalytics(
   budgetMonth,
   budgetYear,
 ) {
-  const account = await assertAccountOwnership(accountId, userId);
-  if (account.type === 'INVESTMENTS') return [];
+  await assertAccountOwnership(accountId, userId);
 
   const accountObjectId = new mongoose.Types.ObjectId(accountId);
 

@@ -86,6 +86,29 @@ test('calculates historical credit card balances with liability directions', () 
   assert.equal(balances.get('transfer-out'), 350);
 });
 
+test('investment account transactions update its own asset balance', () => {
+  const date = new Date('2026-03-01T12:00:00Z');
+  const history = [
+    { _id: 'income', type: 'income', amount: 300, date, createdAt: date },
+    {
+      _id: 'expense',
+      type: 'expense',
+      amount: 40,
+      date: new Date(date.getTime() + 1000),
+      createdAt: date,
+    },
+  ];
+
+  const balances = calculateAccountTransactionBalances(
+    { type: 'INVESTMENTS', openingBalance: 1000 },
+    history,
+    [],
+  );
+
+  assert.equal(balances.get('income'), 1300);
+  assert.equal(balances.get('expense'), 1260);
+});
+
 test('paired transfer entries preserve the combined balance across accounts', () => {
   const date = new Date('2026-02-01T12:00:00Z');
   const transferOut = {

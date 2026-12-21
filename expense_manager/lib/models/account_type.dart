@@ -57,6 +57,9 @@ class AccountType {
     other,
   ];
 
+  static bool contributesToCombinedBalance(String? code) =>
+      code != investments.code;
+
   static AccountType fromCode(String? code) =>
       values.firstWhere((type) => type.code == code, orElse: () => bank);
 }

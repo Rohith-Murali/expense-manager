@@ -10,6 +10,13 @@ export function getFinancialActivityAccounts(accounts = []) {
   return accounts.filter((account) => !isInvestmentAccount(account));
 }
 
+export function getCombinedAccountBalance(accounts = []) {
+  return getFinancialActivityAccounts(accounts).reduce(
+    (total, account) => total + Number(account.currentBalance || 0),
+    0,
+  );
+}
+
 export function getCombinedExpenseTotal(accountSummaries = []) {
   return accountSummaries.reduce(
     (total, account) =>

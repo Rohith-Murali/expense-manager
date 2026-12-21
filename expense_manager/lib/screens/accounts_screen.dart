@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/account_type.dart';
 import '../services/account_service.dart';
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
@@ -159,7 +160,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
     final currencies = _accounts.map((account) => account.currency).toSet();
     final totalBalance = _accounts.fold<double>(
       0,
-      (total, account) => total + account.balance,
+      (total, account) =>
+          total +
+          (AccountType.contributesToCombinedBalance(account.type)
+              ? account.balance
+              : 0),
     );
 
     return RefreshIndicator(

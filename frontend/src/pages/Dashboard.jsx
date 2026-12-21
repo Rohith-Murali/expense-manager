@@ -145,9 +145,7 @@ const Dashboard = () => {
             },
           })
           .then((response) => response.data),
-        loadedAccount.type === 'INVESTMENTS'
-          ? Promise.resolve([])
-          : getTransactions(accountId, { isRecurring: true, limit: 5 }),
+        getTransactions(accountId, { isRecurring: true, limit: 5 }),
         getEntries(),
         getGoals({ status: 'active' }),
         loadedAccount.type === 'CREDIT_CARD'
@@ -376,6 +374,18 @@ const Dashboard = () => {
 
         {account?.type === 'CREDIT_CARD' && (
           <CreditCardPanel account={account} onPaymentRecorded={fetchData} />
+        )}
+
+        {account?.type === 'SAVINGS' && (
+          <section className='card flex items-center gap-4 border border-emerald-200 bg-gradient-to-r from-emerald-50 to-white p-5'>
+            <span className='flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700'>
+              <PiggyBank size={24} />
+            </span>
+            <div>
+              <h2 className='font-semibold text-gray-900'>Funds</h2>
+              <p className='text-sm text-gray-500'>Coming soon</p>
+            </div>
+          </section>
         )}
 
         <section className='card overflow-hidden bg-gradient-to-br from-indigo-50 via-white to-white shadow-sm'>

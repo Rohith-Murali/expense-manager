@@ -960,8 +960,6 @@ class _AccountsSection extends StatelessWidget {
           title: 'My Accounts',
           trailing:
               '${accounts.length} ${accounts.length == 1 ? 'account' : 'accounts'}',
-          action: 'View all',
-          onAction: onOpen,
         ),
         const SizedBox(height: 12),
         if (accounts.isEmpty)

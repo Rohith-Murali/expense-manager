@@ -4,6 +4,7 @@ import '../services/auth_service.dart';
 import '../services/dashboard_service.dart';
 import '../widgets/app_layout.dart';
 import 'account_details_screen.dart';
+import 'accounts_screen.dart';
 import 'all_transactions_screen.dart';
 import 'dashboard_screen.dart';
 
@@ -110,7 +111,10 @@ class _HomeScreenState extends State<HomeScreen> {
               onAccountSelected: _openAccount,
             )
           : _selectedSection == 'Accounts'
-          ? AccountDashboardScreen(onNavigate: _selectSection)
+          ? AccountsScreen(
+              onAccountSelected: _openAccount,
+              onBack: () => _selectSection('Dashboard'),
+            )
           : _ComingSoonSection(
               title: _selectedSection,
               onBackToDashboard: () => _selectSection('Dashboard'),

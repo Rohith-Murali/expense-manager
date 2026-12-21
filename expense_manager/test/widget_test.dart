@@ -152,6 +152,7 @@ void main() {
       await tester.drag(dashboardList.first, const Offset(0, -900));
       await tester.pumpAndSettle();
       expect(find.text('Everyday account'), findsOneWidget);
+      expect(find.text('View all'), findsNothing);
       final accountCard = find
           .ancestor(
             of: find.text('Everyday account'),

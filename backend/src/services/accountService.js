@@ -234,6 +234,10 @@ export async function updateAccount(accountId, userId, updates) {
     throw new ApiError(404, 'ACCOUNT_NOT_FOUND');
   }
 
+  if (Object.hasOwn(allowed, 'openingBalance') || resultingType !== existing.type) {
+    account.currentBalance = await updateAccountBalance(accountId);
+  }
+
   return account;
 }
 

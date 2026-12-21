@@ -261,6 +261,8 @@ class AuthService {
       );
     }
 
+    if (response.statusCode == 204) return null;
+
     final Map<String, dynamic> responseBody;
     try {
       final decoded = jsonDecode(response.body);

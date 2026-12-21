@@ -29,6 +29,11 @@ abstract interface class TransactionDetailRepository {
     Map<String, dynamic> transaction,
   );
 
+  Future<void> createTransaction(
+    String accountId,
+    Map<String, dynamic> transaction,
+  );
+
   Future<void> deleteTransaction(String accountId, String transactionId);
 }
 
@@ -100,6 +105,17 @@ class TransactionDetailService implements TransactionDetailRepository {
   ) async {
     await AuthService.instance.putData(
       '/account/$accountId/transactions/$transactionId',
+      transaction,
+    );
+  }
+
+  @override
+  Future<void> createTransaction(
+    String accountId,
+    Map<String, dynamic> transaction,
+  ) async {
+    await AuthService.instance.postData(
+      '/account/$accountId/transactions',
       transaction,
     );
   }

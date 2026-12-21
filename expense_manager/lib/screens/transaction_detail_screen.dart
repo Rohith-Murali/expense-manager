@@ -11,11 +11,26 @@ class TransactionDetailScreen extends StatefulWidget {
     required this.transaction,
     this.repository,
     super.key,
-  });
+  }) : isNewTransaction = false;
+
+  const TransactionDetailScreen.newTransaction({
+    required this.accountId,
+    this.repository,
+    super.key,
+  }) : transaction = const AccountTransaction(
+         id: '',
+         type: 'expense',
+         amount: 0,
+         date: null,
+         description: '',
+         balanceAfter: 0,
+       ),
+       isNewTransaction = true;
 
   final String accountId;
   final AccountTransaction transaction;
   final TransactionDetailRepository? repository;
+  final bool isNewTransaction;
 
   @override
   State<TransactionDetailScreen> createState() =>
@@ -118,6 +133,40 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       _isLoading = true;
       _loadError = null;
     });
+
+    if (widget.isNewTransaction) {
+      final date = DateTime.now();
+      setState(() {
+        _details = {'accountId': widget.accountId};
+        _saveTransactionId = null;
+        _formAccountId = widget.accountId;
+        _date = date;
+        _amount = 0;
+        _type = 'expense';
+        _descriptionController.clear();
+        _notesController.clear();
+        _category = null;
+        _subcategory = null;
+        _paymentType = null;
+        _creditCard = null;
+        _destinationAccount = null;
+        _originalAmount = 0;
+        _originalDate = date;
+        _originalType = 'expense';
+        _originalDescription = '';
+        _originalNotes = '';
+        _originalCategoryId = null;
+        _originalSubcategoryId = null;
+        _originalPaymentTypeId = null;
+        _originalCreditCardId = null;
+        _originalDestinationAccountId = null;
+        _isEditing = true;
+        _hasLoadedDetails = true;
+        _isLoading = false;
+      });
+      await _loadLookups();
+      return;
+    }
 
     try {
       final response = await _repository.loadTransaction(
@@ -561,11 +610,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         payload['creditCardAccountId'] = _entityId(_creditCard?['_id']);
       }
 
-      await _repository.updateTransaction(
-        widget.accountId,
-        _saveTransactionId ?? widget.transaction.id,
-        payload,
-      );
+      if (widget.isNewTransaction) {
+        await _repository.createTransaction(widget.accountId, payload);
+      } else {
+        await _repository.updateTransaction(
+          widget.accountId,
+          _saveTransactionId ?? widget.transaction.id,
+          payload,
+        );
+      }
       if (mounted) _popWithResult(true);
     } on Exception catch (error) {
       if (mounted) setState(() => _actionError = error.toString());
@@ -695,15 +748,21 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Transaction Details'),
               Text(
-                'Review and update transaction details.',
+                widget.isNewTransaction
+                    ? 'New Transaction'
+                    : 'Transaction Details',
+              ),
+              Text(
+                widget.isNewTransaction
+                    ? 'Add a transaction to this account.'
+                    : 'Review and update transaction details.',
                 style: theme.textTheme.bodySmall,
               ),
             ],
           ),
           actions: [
-            if (_hasLoadedDetails)
+            if (_hasLoadedDetails && !widget.isNewTransaction)
               IconButton(
                 tooltip: 'Delete transaction',
                 onPressed: _isDeleting ? null : _confirmDelete,
@@ -767,7 +826,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                 ),
                               )
                             : const Icon(Icons.check),
-                        label: Text(_isSaving ? 'Saving...' : 'Save changes'),
+                        label: Text(
+                          _isSaving
+                              ? widget.isNewTransaction
+                                    ? 'Creating...'
+                                    : 'Saving...'
+                              : widget.isNewTransaction
+                              ? 'Create transaction'
+                              : 'Save changes',
+                        ),
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton(

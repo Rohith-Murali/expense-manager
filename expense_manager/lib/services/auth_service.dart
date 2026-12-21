@@ -90,6 +90,24 @@ class AuthService {
     );
   }
 
+  Future<Object?> postData(
+    String path,
+    Map<String, dynamic> requestBody,
+  ) {
+    final uri = Uri.parse('$_apiBaseUrl$path');
+    return _authenticatedRequest(
+      path,
+      (accessToken) => _client.post(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(requestBody),
+      ),
+    );
+  }
+
   Future<Object?> deleteData(String path) {
     final uri = Uri.parse('$_apiBaseUrl$path');
     return _authenticatedRequest(

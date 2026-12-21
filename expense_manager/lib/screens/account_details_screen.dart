@@ -232,6 +232,21 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
     }
   }
 
+  Future<void> _openNewTransaction() async {
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => TransactionDetailScreen.newTransaction(
+          accountId: widget.account.id,
+          repository: widget.transactionRepository,
+        ),
+      ),
+    );
+    if (created == true && mounted) {
+      _loadTransactions();
+      _loadSummary();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -319,14 +334,17 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
         );
     }
 
-    return RefreshIndicator(
-      onRefresh: _loadTransactions,
-      color: AppTheme.primaryFor(context),
-      backgroundColor: theme.colorScheme.surface,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(0, 16, 0, 28),
-        children: [
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RefreshIndicator(
+          onRefresh: _loadTransactions,
+          color: AppTheme.primaryFor(context),
+          backgroundColor: theme.colorScheme.surface,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 104),
+            children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -517,9 +535,26 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          ...transactionRows,
-        ],
-      ),
+              ...transactionRows,
+            ],
+          ),
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton.extended(
+            onPressed: _openNewTransaction,
+            tooltip: 'Quick add transaction',
+            label: const Icon(Icons.add),
+            backgroundColor: AppTheme.isDark(context)
+                ? AppTheme.cardElevated
+                : AppTheme.primaryDark,
+            foregroundColor: AppTheme.isDark(context)
+                ? AppTheme.primaryBright
+                : Colors.white,
+          ),
+        ),
+      ],
     );
   }
 }

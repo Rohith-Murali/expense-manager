@@ -229,6 +229,17 @@ void main() {
     expect(find.text('Total budget'), findsOneWidget);
     expect(find.text('Spent'), findsOneWidget);
     expect(find.text('Remaining'), findsOneWidget);
+    final quickAddButton = find.byTooltip('Quick add transaction');
+    expect(quickAddButton, findsOneWidget);
+    final quickAddRect = tester.getRect(quickAddButton);
+    expect(quickAddRect.right, greaterThan(280));
+    expect(quickAddRect.bottom, greaterThan(700));
+    await tester.tap(quickAddButton);
+    await tester.pumpAndSettle();
+    expect(find.text('New Transaction'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
     expect(find.text('₹5,000.00'), findsOneWidget);
     expect(find.text('₹2,000.00'), findsOneWidget);
     expect(find.text('₹3,000.00'), findsOneWidget);
@@ -707,6 +718,8 @@ void main() {
 
 class _FakeTransactionDetailRepository implements TransactionDetailRepository {
   Map<String, dynamic>? updatedTransaction;
+  String? createdAccountId;
+  Map<String, dynamic>? createdTransaction;
   final loadedLookupTypes = <String>[];
 
   @override
@@ -784,6 +797,15 @@ class _FakeTransactionDetailRepository implements TransactionDetailRepository {
     Map<String, dynamic> transaction,
   ) async {
     updatedTransaction = transaction;
+  }
+
+  @override
+  Future<void> createTransaction(
+    String accountId,
+    Map<String, dynamic> transaction,
+  ) async {
+    createdAccountId = accountId;
+    createdTransaction = transaction;
   }
 
   @override

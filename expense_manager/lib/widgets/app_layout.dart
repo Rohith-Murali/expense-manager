@@ -35,6 +35,7 @@ class _AppLayoutState extends State<AppLayout> {
   static const _items = <_NavigationItem>[
     _NavigationItem('Dashboard', Icons.dashboard_outlined),
     _NavigationItem('Accounts', Icons.account_balance_wallet_outlined),
+    _NavigationItem('Budgets', Icons.pie_chart_outline),
     _NavigationItem('Expenses', Icons.south_west),
     _NavigationItem('Income', Icons.north_east),
     _NavigationItem('Transfers', Icons.swap_horiz),

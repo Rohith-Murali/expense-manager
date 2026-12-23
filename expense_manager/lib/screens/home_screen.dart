@@ -6,6 +6,7 @@ import '../widgets/app_layout.dart';
 import 'account_details_screen.dart';
 import 'accounts_screen.dart';
 import 'all_transactions_screen.dart';
+import 'budget_screen.dart';
 import 'dashboard_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -28,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _selectedSection = 'Dashboard';
   DashboardAccount? _openedAccount;
   bool _showAllTransactions = false;
+  bool _showBudgetScreen = false;
   bool _isLoggingOut = false;
 
   Future<void> _logout() async {
@@ -47,11 +49,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void _selectSection(String section) {
     setState(() {
       if (section == 'Transactions' && _openedAccount != null) {
+        _showBudgetScreen = false;
         _showAllTransactions = true;
+      } else if (section == 'Budgets' && _openedAccount != null) {
+        _showAllTransactions = false;
+        _showBudgetScreen = true;
       } else {
         _openedAccount = null;
         _showAllTransactions = false;
-        _selectedSection = section;
+        _showBudgetScreen = false;
+        _selectedSection = section == 'Budgets' ? 'Accounts' : section;
       }
     });
   }
@@ -60,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _openedAccount = account;
       _showAllTransactions = false;
+      _showBudgetScreen = false;
     });
   }
 
@@ -71,7 +79,11 @@ class _HomeScreenState extends State<HomeScreen> {
     Widget wrapInAppLayout(Widget child) => AppLayout(
       userName: name,
       userEmail: email,
-      selectedSection: _showAllTransactions ? 'Transactions' : _selectedSection,
+      selectedSection: _showBudgetScreen
+          ? 'Budgets'
+          : _showAllTransactions
+          ? 'Transactions'
+          : _selectedSection,
       onSectionSelected: (section) {
         Navigator.of(context).maybePop();
         _selectSection(section);
@@ -84,12 +96,22 @@ class _HomeScreenState extends State<HomeScreen> {
     return AppLayout(
       userName: name,
       userEmail: email,
-      selectedSection: _showAllTransactions ? 'Transactions' : _selectedSection,
+      selectedSection: _showBudgetScreen
+          ? 'Budgets'
+          : _showAllTransactions
+          ? 'Transactions'
+          : _selectedSection,
       onSectionSelected: _selectSection,
       onLogout: _isLoggingOut ? () {} : _logout,
       onToggleTheme: widget.onToggleTheme,
       child: _openedAccount != null
-          ? _showAllTransactions
+          ? _showBudgetScreen
+                ? BudgetScreen(
+                    account: _openedAccount!,
+                    onBack: () => setState(() => _showBudgetScreen = false),
+                    appLayoutBuilder: wrapInAppLayout,
+                  )
+                : _showAllTransactions
                 ? AllTransactionsScreen(
                     account: _openedAccount!,
                     onBack: () => setState(() => _showAllTransactions = false),
@@ -100,6 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onBack: () => setState(() {
                       _openedAccount = null;
                       _showAllTransactions = false;
+                      _showBudgetScreen = false;
                     }),
                     onNavigate: _selectSection,
                     appLayoutBuilder: wrapInAppLayout,

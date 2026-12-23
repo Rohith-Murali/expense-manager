@@ -43,8 +43,10 @@ class AccountTransaction {
     required this.description,
     required this.balanceAfter,
     this.category,
+    this.categoryId,
     this.categoryIcon,
     this.subcategory,
+    this.subcategoryId,
     this.paymentType,
     this.paymentTypeIcon,
   });
@@ -56,8 +58,10 @@ class AccountTransaction {
   final String description;
   final double balanceAfter;
   final String? category;
+  final String? categoryId;
   final String? categoryIcon;
   final String? subcategory;
+  final String? subcategoryId;
   final String? paymentType;
   final String? paymentTypeIcon;
 }
@@ -216,11 +220,17 @@ class DashboardService {
         category: category?['name'] is String
             ? category!['name'] as String
             : null,
+        categoryId: category?['_id'] is String
+            ? category!['_id'] as String
+            : null,
         categoryIcon: category?['icon'] is String
             ? category!['icon'] as String
             : null,
         subcategory: subcategory?['name'] is String
             ? subcategory!['name'] as String
+            : null,
+        subcategoryId: subcategory?['_id'] is String
+            ? subcategory!['_id'] as String
             : null,
         paymentType: paymentType?['name'] is String
             ? paymentType!['name'] as String

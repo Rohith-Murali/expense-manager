@@ -453,6 +453,9 @@ void main() {
     await tester.ensureVisible(find.text('Analytics'));
     await tester.tap(find.text('Analytics'));
     expect(selectedSection, 'Reports');
+    await tester.ensureVisible(find.text('Budget'));
+    await tester.tap(find.text('Budget'));
+    expect(selectedSection, 'Budgets');
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(buildScreen(AppTheme.dark));

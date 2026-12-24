@@ -408,9 +408,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF047857), Color(0xFF10B981)],
-                      ),
+                      gradient: AppTheme.incomeGradientFor(context),
                       borderRadius: BorderRadius.circular(18),
                     ),
                     child: Row(

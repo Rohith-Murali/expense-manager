@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/account_type.dart';
 import '../services/account_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/compact_back_button.dart';
 
 class AccountFormScreen extends StatefulWidget {
@@ -30,16 +31,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
     'CAD': 'CAD (\$)',
     'AUD': 'AUD (\$)',
   };
-  static const _colors = <Color>[
-    Color(0xFF14B8A6),
-    Color(0xFF168BFF),
-    Color(0xFF8B5CF6),
-    Color(0xFFEC4899),
-    Color(0xFFF59E0B),
-    Color(0xFF10B981),
-    Color(0xFFEF4444),
-    Color(0xFF6366F1),
-  ];
+  static const _colors = AppTheme.chartPalette;
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;

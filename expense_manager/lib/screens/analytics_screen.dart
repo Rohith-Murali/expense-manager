@@ -83,14 +83,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   Widget _card(Widget child) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: AppTheme.isDark(context)
-            ? const [Color(0xFF1A4052), Color(0xFF123044), Color(0xFF0C2034)]
-            : const [Color(0xFFFFFFFF), Color(0xFFE4FAF6), Color(0xFFE5F1FA)],
-        stops: const [0, .55, 1],
-      ),
+      gradient: AppTheme.cardGradientFor(context),
       borderRadius: BorderRadius.circular(18),
       border: Border.all(
         color: AppTheme.primaryFor(context).withValues(alpha: .35),
@@ -945,7 +938,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   label[0].toUpperCase() + label.substring(1),
                   style: TextStyle(
                     color: active
-                        ? Colors.white
+                        ? Theme.of(context).colorScheme.onPrimary
                         : Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -962,7 +955,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   Color _paymentModeColor(AnalyticsPaymentType payment) {
     final name = payment.name.toLowerCase();
     if (name.contains('credit') || name.contains('card')) {
-      return const Color(0xFF8B5CF6);
+      return AppTheme.chartViolet;
     }
     if (name.contains('upi')) return AppTheme.cyan;
     if (name.contains('bank') || name.contains('transfer')) {
@@ -1134,7 +1127,7 @@ class _TrendPainter extends CustomPainter {
         Paint()..color = line,
       );
       if (i == points.length - 1) {
-        canvas.drawCircle(points[i], 2, Paint()..color = Colors.white);
+        canvas.drawCircle(points[i], 2, Paint()..color = line.withValues(alpha: .9));
       }
     }
   }

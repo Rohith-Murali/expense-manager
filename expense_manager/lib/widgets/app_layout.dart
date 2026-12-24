@@ -66,9 +66,7 @@ class _AppLayoutState extends State<AppLayout> {
     final selectedColor = isDark
         ? AppTheme.primaryBright
         : AppTheme.primaryDark;
-    final unselectedColor = isDark
-        ? const Color(0xFFC0D1E2)
-        : const Color(0xFF526B7D);
+    final unselectedColor = AppTheme.textSecondaryFor(context);
 
     return Material(
       color: background,
@@ -91,8 +89,8 @@ class _AppLayoutState extends State<AppLayout> {
                       selectedColor: selectedColor,
                       unselectedColor: unselectedColor,
                       selectedBackground: isDark
-                          ? const Color(0xFF0B4A52)
-                          : const Color(0xFFDDF5EF),
+                          ? AppTheme.cardSecondary
+                          : AppTheme.lightCardSecondary,
                     ),
                   ),
               ],
@@ -242,8 +240,8 @@ class _AppLayoutState extends State<AppLayout> {
                       isDense: true,
                       filled: true,
                       fillColor: theme.brightness == Brightness.dark
-                          ? const Color(0xFF20364D)
-                          : const Color(0xFFF8FAFC),
+                          ? AppTheme.backgroundTertiary
+                          : AppTheme.lightBackgroundSecondary,
                       contentPadding: const EdgeInsets.symmetric(
                         vertical: 4,
                         horizontal: 12,
@@ -420,20 +418,10 @@ class _AppLayoutState extends State<AppLayout> {
   }
 
   Widget _buildSidebar({required bool compact}) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final showLabels = compact || !_isCollapsed;
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: isDark
-              ? const [Color(0xFF0B1220), Color(0xFF111827)]
-              : const [Color(0xFF0A3D3A), Color(0xFF062E2B)],
-        ),
-      ),
+      decoration: BoxDecoration(gradient: AppTheme.cardGradientFor(context)),
       child: SafeArea(
         child: Column(
           children: [
@@ -487,7 +475,7 @@ class _AppLayoutState extends State<AppLayout> {
                 ),
               ),
             ),
-            const Divider(height: 1, color: Color(0x33FFFFFF)),
+            Divider(height: 1, color: AppTheme.borderFor(context)),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(10, 18, 10, 10),
@@ -545,13 +533,13 @@ class _AppLayoutState extends State<AppLayout> {
               ),
             ),
             if (showLabels)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(16),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
                     'Version 1.0.0',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
               ),

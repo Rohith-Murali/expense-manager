@@ -588,14 +588,7 @@ class _InlineError extends StatelessWidget {
   );
 }
 
-const _accountColors = <Color>[
-  Color(0xFF14B8A6),
-  Color(0xFF8B5CF6),
-  Color(0xFF10B981),
-  Color(0xFFF59E0B),
-  Color(0xFF168BFF),
-  Color(0xFFEC4899),
-];
+const _accountColors = AppTheme.chartPalette;
 
 Color _accountColor(String value, Color fallback) {
   final hex = value.replaceFirst('#', '');

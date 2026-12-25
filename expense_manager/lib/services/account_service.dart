@@ -11,6 +11,7 @@ class ManagedAccount {
     required this.color,
     required this.description,
     required this.icon,
+    this.isArchived = false,
     this.creditLimit,
     this.statementClosingDay,
     this.paymentDueDays,
@@ -25,6 +26,7 @@ class ManagedAccount {
   final String color;
   final String description;
   final String icon;
+  final bool isArchived;
   final double? creditLimit;
   final int? statementClosingDay;
   final int? paymentDueDays;
@@ -47,6 +49,7 @@ class ManagedAccount {
       color: json['color'] as String? ?? '#14B8A6',
       description: json['description'] as String? ?? '',
       icon: json['icon'] as String? ?? 'wallet',
+      isArchived: json['isArchived'] as bool? ?? false,
       creditLimit: _optionalNumber(json['creditLimit']),
       statementClosingDay: _optionalInt(json['statementClosingDay']),
       paymentDueDays: _optionalInt(json['paymentDueDays']),
@@ -74,7 +77,7 @@ class AccountService {
     final response = unwrapApiResponseData(
       await AuthService.instance.getData(
         '/accounts',
-        queryParameters: const {'includeArchived': 'false'},
+        queryParameters: const {'includeArchived': 'true'},
       ),
     );
     if (response is! List) {

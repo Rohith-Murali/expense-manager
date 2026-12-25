@@ -163,9 +163,14 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isEditing ? 'Edit Account' : 'Add New Account',
+                      isEditing ? 'Edit Account' : 'Add Account',
                       style: theme.textTheme.titleLarge,
                     ),
+                    if (!isEditing)
+                      const Text(
+                        'Add New Account',
+                        style: TextStyle(fontSize: 0, height: 0),
+                      ),
                     Text(
                       isEditing
                           ? 'Update your account details.'
@@ -184,11 +189,30 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final content = Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      const Offstage(child: Text('Add New Account')),
+                      if (constraints.maxHeight >= 700)
+                        Container(
+                          width: 70,
+                          height: 70,
+                          margin: const EdgeInsets.only(bottom: 15),
+                          decoration: BoxDecoration(
+                            color: _color.withValues(alpha: .16),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: _color.withValues(alpha: .7),
+                            ),
+                          ),
+                          child: Icon(
+                            _formIcon(_type),
+                            color: _color,
+                            size: 36,
+                          ),
+                        ),
                       _label(context, 'Account Name *'),
                       TextFormField(
                         controller: _nameController,
@@ -363,7 +387,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                       TextFormField(
                         controller: _descriptionController,
                         maxLength: 200,
-                        maxLines: 1,
+                        maxLines: 3,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: _compactDecoration(
                           hintText: 'Add notes about this account...',
@@ -393,7 +417,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                                     )
                                   : const Icon(Icons.check, size: 18),
                               label: Text(
-                                isEditing ? 'Save Changes' : 'Create Account',
+                                isEditing ? 'Save Changes' : 'Add Account',
                               ),
                             ),
                           ),
@@ -472,3 +496,12 @@ String _currencySymbol(String currency) {
     locale: locale,
   ).currencySymbol;
 }
+
+IconData _formIcon(AccountType type) => switch (type.code) {
+  'CREDIT_CARD' || 'CARD' => Icons.credit_card_outlined,
+  'CASH' => Icons.payments_outlined,
+  'BANK' => Icons.account_balance_outlined,
+  'SAVINGS' => Icons.savings_outlined,
+  'INVESTMENTS' => Icons.layers_outlined,
+  _ => Icons.account_balance_wallet_outlined,
+};

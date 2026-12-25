@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/dashboard_service.dart';
+import '../services/transaction_export_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/compact_back_button.dart';
@@ -506,6 +507,54 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     if (updated == true && mounted) await _loadTransactions();
   }
 
+  Future<void> _openExportPreview() async {
+    final transactions = _filteredTransactions;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (sheetContext) => _ExportPreviewSheet(
+        accountName: widget.account.name,
+        transactions: transactions,
+        onExport: (format) async {
+          Navigator.pop(sheetContext);
+          try {
+            final service = TransactionExportService.instance;
+            final result = format == _ExportFormat.pdf
+                ? await service.writePdf(
+                    accountName: widget.account.name,
+                    transactions: transactions,
+                  )
+                : await service.writeCsv(
+                    accountName: widget.account.name,
+                    transactions: transactions,
+                  );
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    result.path == null
+                        ? 'Export downloaded.'
+                        : 'Export saved to ${result.path}',
+                  ),
+                ),
+              );
+            }
+          } on Exception catch (error) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Could not export transactions: $error'),
+                ),
+              );
+            }
+          }
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -562,6 +611,7 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                     tooltip: 'Back to account',
                     onPressed: onBack,
                   ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'All Transactions',
@@ -569,6 +619,11 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Export filtered transactions',
+                  onPressed: _transactions == null ? null : _openExportPreview,
+                  icon: const Icon(Icons.file_download_outlined),
                 ),
               ],
             ),
@@ -734,6 +789,150 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+enum _ExportFormat { pdf, csv }
+
+class _ExportPreviewSheet extends StatelessWidget {
+  const _ExportPreviewSheet({
+    required this.accountName,
+    required this.transactions,
+    required this.onExport,
+  });
+
+  final String accountName;
+  final List<AccountTransaction> transactions;
+  final Future<void> Function(_ExportFormat format) onExport;
+
+  String _typeLabel(String type) => switch (type) {
+    'income' => 'Income',
+    'expense' => 'Expense',
+    'transfer-in' => 'Transfer in',
+    'transfer-out' => 'Transfer out',
+    _ => type,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final money = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .82,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Export preview', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 3),
+              Text(
+                '$accountName · ${transactions.length} filtered transaction${transactions.length == 1 ? '' : 's'}',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: transactions.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No filtered transactions to export.',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: transactions.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final transaction = transactions[index];
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 76,
+                                  child: Text(
+                                    transaction.date == null
+                                        ? '—'
+                                        : DateFormat(
+                                            'd MMM yy',
+                                          ).format(transaction.date!.toLocal()),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        transaction.description.isEmpty
+                                            ? 'Untitled transaction'
+                                            : transaction.description,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      Text(
+                                        [
+                                          _typeLabel(transaction.type),
+                                          if (transaction.category != null)
+                                            transaction.category!,
+                                        ].join(' · '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  money.format(transaction.amount),
+                                  style: theme.textTheme.labelLarge,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: transactions.isEmpty
+                          ? null
+                          : () => onExport(_ExportFormat.csv),
+                      icon: const Icon(Icons.table_view_outlined),
+                      label: const Text('Export CSV'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: transactions.isEmpty
+                          ? null
+                          : () => onExport(_ExportFormat.pdf),
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('Export PDF'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

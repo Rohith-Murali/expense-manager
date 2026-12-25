@@ -13,6 +13,9 @@ dependencies:
   http: ^1.6.0
   intl: ^0.20.3
   material_ui: ^1.13.0
+  path_provider: ^2.1.5
+  pdf: ^3.11.3
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
@@ -21,3 +24,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/arial.ttf
+    - assets/fonts/arialbd.ttf

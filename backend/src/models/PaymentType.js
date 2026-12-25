@@ -18,6 +18,8 @@ const paymentTypeSchema = new mongoose.Schema(
       required: true,
     },
     icon: { type: String, default: 'other' },
+    description: { type: String, default: '' },
+    isDefault: { type: Boolean, default: false },
     isActive: {
       type: Boolean,
       default: true,

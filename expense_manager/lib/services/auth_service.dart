@@ -11,9 +11,10 @@ Object? unwrapApiResponseData(Object? value) {
 }
 
 class AuthException implements Exception {
-  const AuthException(this.message);
+  const AuthException(this.message, {this.details});
 
   final String message;
+  final Object? details;
 
   @override
   String toString() => message;
@@ -72,10 +73,7 @@ class AuthService {
     );
   }
 
-  Future<Object?> putData(
-    String path,
-    Map<String, dynamic> requestBody,
-  ) {
+  Future<Object?> putData(String path, Map<String, dynamic> requestBody) {
     final uri = Uri.parse('$_apiBaseUrl$path');
     return _authenticatedRequest(
       path,
@@ -90,14 +88,26 @@ class AuthService {
     );
   }
 
-  Future<Object?> postData(
-    String path,
-    Map<String, dynamic> requestBody,
-  ) {
+  Future<Object?> postData(String path, Map<String, dynamic> requestBody) {
     final uri = Uri.parse('$_apiBaseUrl$path');
     return _authenticatedRequest(
       path,
       (accessToken) => _client.post(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(requestBody),
+      ),
+    );
+  }
+
+  Future<Object?> patchData(String path, Map<String, dynamic> requestBody) {
+    final uri = Uri.parse('$_apiBaseUrl$path');
+    return _authenticatedRequest(
+      path,
+      (accessToken) => _client.patch(
         uri,
         headers: {
           'Authorization': 'Bearer $accessToken',
@@ -141,10 +151,7 @@ class AuthService {
 
       try {
         final refreshedAccessToken = await _refreshAccessToken();
-        return await _sendRequest(
-          path,
-          () => send(refreshedAccessToken),
-        );
+        return await _sendRequest(path, () => send(refreshedAccessToken));
       } on AuthException {
         await _clearStoredSession();
         rethrow;
@@ -296,7 +303,7 @@ class AuthService {
 
     final message = responseBody['message'];
     if (message is String && message.isNotEmpty) {
-      throw AuthException(message);
+      throw AuthException(message, details: responseBody['errors']);
     }
     throw AuthException(
       'Request failed (${response.statusCode}). Please try again.',

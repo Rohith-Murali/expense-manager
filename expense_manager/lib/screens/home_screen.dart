@@ -4,6 +4,9 @@ import '../services/auth_service.dart';
 import '../services/dashboard_service.dart';
 import '../widgets/app_layout.dart';
 import 'account_details_screen.dart';
+import 'account_settings_screen.dart';
+import 'manage_categories_screen.dart';
+import 'manage_payment_types_screen.dart';
 import 'accounts_screen.dart';
 import 'all_transactions_screen.dart';
 import 'analytics_screen.dart';
@@ -34,6 +37,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showBudgetScreen = false;
   bool _showAnalyticsScreen = false;
   bool _showRepaymentsScreen = false;
+  bool _showAccountSettings = false;
+  bool _showManageCategories = false;
+  bool _showManagePaymentTypes = false;
   bool _isLoggingOut = false;
 
   Future<void> _logout() async {
@@ -53,26 +59,41 @@ class _HomeScreenState extends State<HomeScreen> {
   void _selectSection(String section) {
     setState(() {
       if (section == 'Transactions' && _openedAccount != null) {
+        _showManageCategories = false;
+        _showManagePaymentTypes = false;
+        _showAccountSettings = false;
         _showBudgetScreen = false;
         _showAnalyticsScreen = false;
         _showRepaymentsScreen = false;
         _showAllTransactions = true;
       } else if (section == 'Budgets' && _openedAccount != null) {
+        _showManageCategories = false;
+        _showManagePaymentTypes = false;
+        _showAccountSettings = false;
         _showAllTransactions = false;
         _showBudgetScreen = true;
         _showAnalyticsScreen = false;
       } else if (section == 'Reports' && _openedAccount != null) {
+        _showManageCategories = false;
+        _showManagePaymentTypes = false;
+        _showAccountSettings = false;
         _showAllTransactions = false;
         _showBudgetScreen = false;
         _showAnalyticsScreen = true;
         _showRepaymentsScreen = false;
       } else if (section == 'Repayments') {
+        _showManageCategories = false;
+        _showManagePaymentTypes = false;
+        _showAccountSettings = false;
         _openedAccount = null;
         _showAllTransactions = false;
         _showBudgetScreen = false;
         _showAnalyticsScreen = false;
         _showRepaymentsScreen = true;
       } else {
+        _showManageCategories = false;
+        _showManagePaymentTypes = false;
+        _showAccountSettings = false;
         _openedAccount = null;
         _showAllTransactions = false;
         _showBudgetScreen = false;
@@ -90,6 +111,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _showBudgetScreen = false;
       _showAnalyticsScreen = false;
       _showRepaymentsScreen = false;
+      _showAccountSettings = false;
+      _showManageCategories = false;
+      _showManagePaymentTypes = false;
     });
   }
 
@@ -105,6 +129,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ? 'Budgets'
           : _showAnalyticsScreen
           ? 'Reports'
+          : _showAccountSettings
+          ? 'Settings'
+          : _showManageCategories
+          ? 'Settings'
+          : _showManagePaymentTypes
+          ? 'Settings'
           : _showAllTransactions
           ? 'Transactions'
           : _showRepaymentsScreen
@@ -126,6 +156,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ? 'Budgets'
           : _showAnalyticsScreen
           ? 'Reports'
+          : _showAccountSettings
+          ? 'Settings'
+          : _showManageCategories
+          ? 'Settings'
+          : _showManagePaymentTypes
+          ? 'Settings'
           : _showAllTransactions
           ? 'Transactions'
           : _showRepaymentsScreen
@@ -135,7 +171,40 @@ class _HomeScreenState extends State<HomeScreen> {
       onLogout: _isLoggingOut ? () {} : _logout,
       onToggleTheme: widget.onToggleTheme,
       child: _openedAccount != null
-          ? _showBudgetScreen
+          ? _showManagePaymentTypes
+                ? ManagePaymentTypesScreen(
+                    accountId: _openedAccount!.id,
+                    accountName: _openedAccount!.name,
+                    onBack: () =>
+                        setState(() => _showManagePaymentTypes = false),
+                  )
+                : _showManageCategories
+                ? ManageCategoriesScreen(
+                    accountId: _openedAccount!.id,
+                    accountName: _openedAccount!.name,
+                    onBack: () => setState(() => _showManageCategories = false),
+                  )
+                : _showAccountSettings
+                ? AccountSettingsScreen(
+                    account: _openedAccount!,
+                    onBack: () => setState(() => _showAccountSettings = false),
+                    onNavigate: (section) {
+                      if (section == 'Account Categories') {
+                        setState(() {
+                          _showManageCategories = true;
+                          _showManagePaymentTypes = false;
+                        });
+                      } else if (section == 'Account Payment Types') {
+                        setState(() {
+                          _showManagePaymentTypes = true;
+                          _showManageCategories = false;
+                        });
+                      } else {
+                        _selectSection(section);
+                      }
+                    },
+                  )
+                : _showBudgetScreen
                 ? BudgetScreen(
                     account: _openedAccount!,
                     onBack: () => setState(() => _showBudgetScreen = false),
@@ -160,7 +229,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       _showAllTransactions = false;
                       _showBudgetScreen = false;
                     }),
-                    onNavigate: _selectSection,
+                    onNavigate: (section) {
+                      if (section == 'Settings') {
+                        setState(() => _showAccountSettings = true);
+                      } else if (section == 'Account Categories') {
+                        setState(() => _showManageCategories = true);
+                      } else if (section == 'Account Payment Types') {
+                        setState(() => _showManagePaymentTypes = true);
+                      } else {
+                        _selectSection(section);
+                      }
+                    },
                     appLayoutBuilder: wrapInAppLayout,
                   )
           : _showRepaymentsScreen

@@ -105,4 +105,8 @@ class AccountService {
   Future<void> deleteAccount(String accountId) async {
     await AuthService.instance.deleteData('/accounts/$accountId');
   }
+
+  Future<void> toggleArchiveAccount(String accountId) async {
+    await AuthService.instance.patchData('/accounts/$accountId/archive', {});
+  }
 }

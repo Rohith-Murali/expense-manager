@@ -161,8 +161,10 @@ class _AppLayoutState extends State<AppLayout> {
               child: _buildSidebar(compact: true),
             ),
             appBar: _buildTopbar(compact: true),
-            body: ColoredBox(
-              color: Theme.of(context).scaffoldBackgroundColor,
+            body: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: AppTheme.backgroundGradientFor(context),
+              ),
               child: widget.child,
             ),
             bottomNavigationBar: _buildBottomNavigationBar(),
@@ -183,8 +185,10 @@ class _AppLayoutState extends State<AppLayout> {
                   children: [
                     _buildTopbar(compact: false),
                     Expanded(
-                      child: ColoredBox(
-                        color: Theme.of(context).scaffoldBackgroundColor,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: AppTheme.backgroundGradientFor(context),
+                        ),
                         child: widget.child,
                       ),
                     ),
@@ -204,7 +208,7 @@ class _AppLayoutState extends State<AppLayout> {
     return PreferredSize(
       preferredSize: Size.fromHeight(compact ? 64 : 52),
       child: Material(
-        color: AppTheme.backgroundSecondary,
+        color: AppTheme.backgroundSecondaryFor(context),
         child: Container(
           key: const ValueKey('app-topbar'),
           height: compact ? 64 : 52,
@@ -419,6 +423,9 @@ class _AppLayoutState extends State<AppLayout> {
 
   Widget _buildSidebar({required bool compact}) {
     final showLabels = compact || !_isCollapsed;
+    final sidebarText = AppTheme.isDark(context)
+        ? AppTheme.textPrimary
+        : AppTheme.lightTextPrimary;
 
     return DecoratedBox(
       decoration: BoxDecoration(gradient: AppTheme.cardGradientFor(context)),
@@ -439,10 +446,10 @@ class _AppLayoutState extends State<AppLayout> {
                         color: AppTheme.primary,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Text(
+                      child: Text(
                         'E',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: sidebarText,
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                         ),
@@ -450,13 +457,13 @@ class _AppLayoutState extends State<AppLayout> {
                     ),
                     if (showLabels) ...[
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Expense Manager',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white,
+                            color: sidebarText,
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),
@@ -468,7 +475,7 @@ class _AppLayoutState extends State<AppLayout> {
                       IconButton(
                         tooltip: 'Close navigation',
                         onPressed: () => Navigator.of(context).pop(),
-                        color: Colors.white,
+                        color: sidebarText,
                         icon: const Icon(Icons.close),
                       ),
                   ],
@@ -504,18 +511,14 @@ class _AppLayoutState extends State<AppLayout> {
                                     : MainAxisAlignment.center,
                                 children: [
                                   const SizedBox(width: 12),
-                                  Icon(
-                                    item.icon,
-                                    color: Colors.white,
-                                    size: 21,
-                                  ),
+                                  Icon(item.icon, color: sidebarText, size: 21),
                                   if (showLabels) ...[
                                     const SizedBox(width: 13),
                                     Expanded(
                                       child: Text(
                                         item.label,
-                                        style: const TextStyle(
-                                          color: Colors.white,
+                                        style: TextStyle(
+                                          color: sidebarText,
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),

@@ -593,15 +593,6 @@ class _BudgetScreenState extends State<BudgetScreen> {
                   ],
                 ),
               ),
-              OutlinedButton.icon(
-                onPressed: _isSaving ? null : _copyBudget,
-                icon: const Icon(Icons.copy_all_outlined, size: 18),
-                label: const Text('Copy from'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -619,13 +610,14 @@ class _BudgetScreenState extends State<BudgetScreen> {
             _MonthlyBudgetCard(
               snapshot: snapshot,
               onEdit: _isSaving ? null : _editMonthlyBudget,
+              onCopy: _isSaving ? null : _copyBudget,
             ),
             const SizedBox(height: 22),
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Categories',
+                    'Budgets',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -670,6 +662,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
                 ),
                 const SizedBox(height: 10),
               ],
+            _BudgetTotalCard(snapshot: snapshot),
           ],
           if (_isLoading)
             const Padding(
@@ -728,10 +721,15 @@ class _PeriodSelector extends StatelessWidget {
 }
 
 class _MonthlyBudgetCard extends StatelessWidget {
-  const _MonthlyBudgetCard({required this.snapshot, required this.onEdit});
+  const _MonthlyBudgetCard({
+    required this.snapshot,
+    required this.onEdit,
+    required this.onCopy,
+  });
 
   final BudgetSnapshot snapshot;
   final VoidCallback? onEdit;
+  final VoidCallback? onCopy;
 
   @override
   Widget build(BuildContext context) {
@@ -769,11 +767,21 @@ class _MonthlyBudgetCard extends StatelessWidget {
                   style: theme.textTheme.titleMedium,
                 ),
               ),
+              OutlinedButton.icon(
+                onPressed: onCopy,
+                icon: const Icon(Icons.copy_all_outlined, size: 15),
+                label: const Text('Copy from'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: theme.textTheme.labelSmall,
+                ),
+              ),
               IconButton(
                 tooltip: 'Edit monthly budget',
                 onPressed: onEdit,
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.edit_outlined, size: 19),
+                icon: const Icon(Icons.edit_outlined, size: 18),
               ),
             ],
           ),
@@ -841,15 +849,31 @@ class _BudgetMetric extends StatelessWidget {
     required this.label,
     required this.value,
     this.valueColor,
+    this.compact = false,
   });
 
   final String label;
   final String value;
   final Color? valueColor;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(color: valueColor),
+        ),
+      ],
+    );
+    if (compact) return content;
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -861,6 +885,90 @@ class _BudgetMetric extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleSmall?.copyWith(color: valueColor),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetTotalCard extends StatelessWidget {
+  const _BudgetTotalCard({required this.snapshot});
+
+  final BudgetSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final remaining = snapshot.monthlyAmount - snapshot.allocated;
+    final progress = _budgetProgress(
+      snapshot.allocated,
+      snapshot.monthlyAmount,
+    );
+    final color = _budgetProgressColor(
+      context,
+      snapshot.allocated,
+      snapshot.monthlyAmount,
+    );
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: AppTheme.cardDecoration(
+        context,
+        radius: BorderRadius.circular(15),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryFor(context).withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.summarize_outlined,
+                  color: AppTheme.primaryFor(context),
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(child: Text('Total', style: theme.textTheme.titleSmall)),
+              Text(
+                _rupees(snapshot.monthlyAmount),
+                style: theme.textTheme.titleSmall,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 5,
+              backgroundColor: theme.colorScheme.outlineVariant,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${_rupees(snapshot.allocated)} allocated',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              Text(
+                '${_rupees(remaining)} remaining',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: remaining < 0
+                      ? AppTheme.expenseFor(context)
+                      : AppTheme.incomeFor(context),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1008,9 +1116,32 @@ class _CategoryBudgetCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        _rupees(budgetAmount),
-                        style: theme.textTheme.titleSmall,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            _rupees(budgetAmount),
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 3),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: statusColor.withValues(alpha: .16),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '$percent%',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: statusColor,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1391,11 +1522,10 @@ class _CategoryBudgetHistoryScreenState
     final page = Scaffold(
       appBar: AppBar(
         leading: CompactBackButton(
-                onPressed: _goBack,
-                tooltip: 'Back to budgets',
-              ),
+          onPressed: _goBack,
+          tooltip: 'Back to budgets',
+        ),
         title: Text(widget.category.name),
-        
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
@@ -1423,6 +1553,8 @@ class _CategoryBudgetHistoryScreenState
           : ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
               children: [
+                _CategoryDetailHero(category: widget.category),
+                const SizedBox(height: 14),
                 _CategoryHistorySummaryCard(periods: _periods),
                 const SizedBox(height: 20),
                 Text('Monthly budgets', style: theme.textTheme.titleLarge),
@@ -1443,6 +1575,129 @@ class _CategoryBudgetHistoryScreenState
             ),
     );
     return widget.appLayoutBuilder?.call(page) ?? page;
+  }
+}
+
+class _CategoryDetailHero extends StatelessWidget {
+  const _CategoryDetailHero({required this.category});
+
+  final BudgetCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = _categoryColor(context, category.color);
+    final budget = category.categoryBudgetAmount;
+    final remaining = budget - category.spent;
+    final progress = _budgetProgress(
+      category.spent,
+      budget,
+      budgetIsSet: category.budgetId != null,
+    );
+    final progressColor = _budgetProgressColor(context, category.spent, budget);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: AppTheme.cardDecoration(
+        context,
+        radius: BorderRadius.circular(17),
+        highlighted: true,
+      ),
+      child: Column(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: .18),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  _categoryIcon(category.icon),
+                  color: accent,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                category.name,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text('Category Budget', style: theme.textTheme.bodySmall),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              SizedBox(
+                width: 92,
+                child: _BudgetMetric(
+                  label: 'Allocated',
+                  value: _rupees(budget),
+                  compact: true,
+                ),
+              ),
+              SizedBox(
+                width: 92,
+                child: _BudgetMetric(
+                  label: 'Spent',
+                  value: _rupees(category.spent),
+                  valueColor: progressColor,
+                  compact: true,
+                ),
+              ),
+              SizedBox(
+                width: 92,
+                child: _BudgetMetric(
+                  label: 'Remaining',
+                  value: _rupees(remaining),
+                  valueColor: remaining < 0
+                      ? AppTheme.expenseFor(context)
+                      : AppTheme.incomeFor(context),
+                  compact: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: theme.colorScheme.outlineVariant,
+              color: progressColor,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            children: [
+              Icon(
+                Icons.account_tree_outlined,
+                size: 16,
+                color: AppTheme.primaryFor(context),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Subcategories (${category.subcategories.length})',
+                style: theme.textTheme.labelLarge,
+              ),
+              Text(
+                '${category.subcategories.where((item) => item.budgetId != null).length} budgeted',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1690,12 +1945,14 @@ class _CategoryMonthTransactionsScreenState
     final page = Scaffold(
       appBar: AppBar(
         leading: CompactBackButton(
-                onPressed: _goBack,
-                tooltip: 'Back to ${widget.category.name} budgets',
-              ),
+          onPressed: _goBack,
+          tooltip: 'Back to ${widget.category.name} budgets',
+        ),
         title: Text(
           '${widget.category.name} · ${_monthLabel(widget.period.date)}',
           style: const TextStyle(fontSize: 16),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
       body: _isLoading

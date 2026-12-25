@@ -9,6 +9,7 @@ import 'all_transactions_screen.dart';
 import 'analytics_screen.dart';
 import 'budget_screen.dart';
 import 'dashboard_screen.dart';
+import 'repayments_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -32,6 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showAllTransactions = false;
   bool _showBudgetScreen = false;
   bool _showAnalyticsScreen = false;
+  bool _showRepaymentsScreen = false;
   bool _isLoggingOut = false;
 
   Future<void> _logout() async {
@@ -53,6 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (section == 'Transactions' && _openedAccount != null) {
         _showBudgetScreen = false;
         _showAnalyticsScreen = false;
+        _showRepaymentsScreen = false;
         _showAllTransactions = true;
       } else if (section == 'Budgets' && _openedAccount != null) {
         _showAllTransactions = false;
@@ -62,11 +65,19 @@ class _HomeScreenState extends State<HomeScreen> {
         _showAllTransactions = false;
         _showBudgetScreen = false;
         _showAnalyticsScreen = true;
+        _showRepaymentsScreen = false;
+      } else if (section == 'Repayments') {
+        _openedAccount = null;
+        _showAllTransactions = false;
+        _showBudgetScreen = false;
+        _showAnalyticsScreen = false;
+        _showRepaymentsScreen = true;
       } else {
         _openedAccount = null;
         _showAllTransactions = false;
         _showBudgetScreen = false;
         _showAnalyticsScreen = false;
+        _showRepaymentsScreen = false;
         _selectedSection = section == 'Budgets' ? 'Accounts' : section;
       }
     });
@@ -78,6 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _showAllTransactions = false;
       _showBudgetScreen = false;
       _showAnalyticsScreen = false;
+      _showRepaymentsScreen = false;
     });
   }
 
@@ -95,6 +107,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ? 'Reports'
           : _showAllTransactions
           ? 'Transactions'
+          : _showRepaymentsScreen
+          ? 'Repayments'
           : _selectedSection,
       onSectionSelected: (section) {
         Navigator.of(context).maybePop();
@@ -114,6 +128,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ? 'Reports'
           : _showAllTransactions
           ? 'Transactions'
+          : _showRepaymentsScreen
+          ? 'Repayments'
           : _selectedSection,
       onSectionSelected: _selectSection,
       onLogout: _isLoggingOut ? () {} : _logout,
@@ -147,6 +163,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onNavigate: _selectSection,
                     appLayoutBuilder: wrapInAppLayout,
                   )
+          : _showRepaymentsScreen
+          ? RepaymentsScreen(onBack: () => _selectSection('Dashboard'))
           : _selectedSection == 'Dashboard'
           ? DashboardScreen(
               userName: name,

@@ -13,7 +13,7 @@ import {
   DollarSign,
   CalendarClock,
   PiggyBank,
-  Repeat,
+  CreditCard,
   Target,
 } from 'lucide-react';
 import api from '../services/api';
@@ -26,6 +26,7 @@ import CreditCardPanel from '../components/accounts/CreditCardPanel';
 import Layout from '../components/layout/Layout';
 import { logger } from '../utils/logger';
 import {
+  getCurrentCreditCardCycle,
   getGoalsLinkedToAccount,
   getNextCreditCardDue,
   unwrapResponseData,
@@ -42,6 +43,14 @@ const formatDate = (value) =>
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+  }).format(new Date(value));
+
+const formatCycleDate = (value) =>
+  new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
   }).format(new Date(value));
 
 const Dashboard = () => {
@@ -76,7 +85,7 @@ const Dashboard = () => {
   const [monthToDateExpense, setMonthToDateExpense] = useState(0);
   const [linkedSavingsTotal, setLinkedSavingsTotal] = useState(0);
   const [linkedGoals, setLinkedGoals] = useState([]);
-  const [recurringTransactions, setRecurringTransactions] = useState([]);
+  const [creditCardCycleExpenses, setCreditCardCycleExpenses] = useState([]);
   const [upcomingCardDue, setUpcomingCardDue] = useState(null);
   const [dashboardError, setDashboardError] = useState('');
   const [dashboardWarning, setDashboardWarning] = useState('');
@@ -100,7 +109,7 @@ const Dashboard = () => {
       setDashboardWarning('');
       const { startDate, endDate } = getDateRange();
 
-      const [accountRes, transactionsRes, statsRes, allTimeStatsRes, balanceRes] =
+      const [accountRes, transactionsRes, statsRes, allTimeStatsRes, balanceRes, accountsRes] =
         await Promise.all([
           accountService.getAccountById(accountId),
           api.get(`/account/${accountId}/transactions`, {
@@ -113,9 +122,25 @@ const Dashboard = () => {
             params: {},
           }),
           accountService.getAccountBalance(accountId),
+          accountService.getAccounts(false),
         ]);
 
       const loadedAccount = accountRes.data || accountRes;
+      const allAccounts = unwrapResponseData(accountsRes);
+      const creditCards = (Array.isArray(allAccounts) ? allAccounts : []).filter(
+        (item) => item.type === 'CREDIT_CARD',
+      );
+      const cycleRanges = creditCards
+        .map((card) => ({ card, cycle: getCurrentCreditCardCycle(card) }))
+        .filter(({ cycle }) => cycle);
+      const cycleStart = cycleRanges.reduce(
+        (earliest, { cycle }) => (cycle.startDate < earliest ? cycle.startDate : earliest),
+        cycleRanges[0]?.cycle.startDate,
+      );
+      const cycleEnd = cycleRanges.reduce(
+        (latest, { cycle }) => (cycle.endDate > latest ? cycle.endDate : latest),
+        cycleRanges[0]?.cycle.endDate,
+      );
       setAccount(loadedAccount);
       setTransactions(transactionsRes.data || []);
       setStats(statsRes.data || {});
@@ -128,7 +153,7 @@ const Dashboard = () => {
       const [
         budgetResult,
         monthStatsResult,
-        recurringResult,
+        cycleTransactionsResult,
         entriesResult,
         goalsResult,
         cardResult,
@@ -147,7 +172,13 @@ const Dashboard = () => {
           .then((response) => response.data),
         loadedAccount.type === 'INVESTMENTS'
           ? Promise.resolve([])
-          : getTransactions(accountId, { isRecurring: true, limit: 5 }),
+          : cycleStart && cycleEnd
+            ? getTransactions(accountId, {
+                startDate: cycleStart.toISOString(),
+                endDate: cycleEnd.toISOString(),
+                limit: 1000,
+              })
+            : Promise.resolve([]),
         getEntries(),
         getGoals({ status: 'active' }),
         loadedAccount.type === 'CREDIT_CARD'
@@ -171,12 +202,35 @@ const Dashboard = () => {
         warnings.push('Month-to-date spending is unavailable.');
       }
 
-      if (recurringResult.status === 'fulfilled') {
-        const result = recurringResult.value;
-        setRecurringTransactions(Array.isArray(result) ? result : result?.data || []);
+      if (cycleTransactionsResult.status === 'fulfilled') {
+        const cycleTransactions = Array.isArray(cycleTransactionsResult.value)
+          ? cycleTransactionsResult.value
+          : cycleTransactionsResult.value?.data || [];
+        setCreditCardCycleExpenses(
+          cycleRanges.map(({ card, cycle }) => ({
+            ...card,
+            cycle,
+            total: cycleTransactions
+              .filter((transaction) => {
+                const transactionCardId =
+                  transaction.creditCardAccountId?._id || transaction.creditCardAccountId;
+                const isCardTransaction = String(transactionCardId) === String(card._id);
+                const isCurrentCardMirror =
+                  loadedAccount.type === 'CREDIT_CARD' &&
+                  String(loadedAccount._id) === String(card._id) &&
+                  transaction.isCreditCardPurchaseMirror;
+                return transaction.type === 'expense' && (isCardTransaction || isCurrentCardMirror);
+              })
+              .reduce(
+                (total, transaction) =>
+                  total + Number(transaction.personalShare ?? transaction.amount ?? 0),
+                0,
+              ),
+          })),
+        );
       } else {
-        logger.error('Error loading recurring account transactions:', recurringResult.reason);
-        warnings.push('Recurring transactions are unavailable.');
+        logger.error('Error loading credit-card cycle expenses:', cycleTransactionsResult.reason);
+        warnings.push('Credit-card cycle expenses are unavailable.');
       }
 
       if (entriesResult.status === 'fulfilled' && goalsResult.status === 'fulfilled') {
@@ -741,43 +795,42 @@ const Dashboard = () => {
           <article className='card p-5 sm:p-6'>
             <div className='flex items-start justify-between gap-3'>
               <div>
-                <h2 className='font-semibold text-gray-900'>Recurring transactions</h2>
-                <p className='mt-1 text-sm text-gray-500'>Transactions marked as recurring</p>
+                <h2 className='font-semibold text-gray-900'>Credit card cycle spending</h2>
+                <p className='mt-1 text-sm text-gray-500'>Current billing cycle by card</p>
               </div>
-              <span className='rounded-xl bg-amber-50 p-2.5 text-amber-700'>
-                <Repeat size={19} />
+              <span className='rounded-xl bg-indigo-50 p-2.5 text-indigo-700'>
+                <CreditCard size={19} />
               </span>
             </div>
-            {recurringTransactions.length === 0 ? (
+            {creditCardCycleExpenses.length === 0 ? (
               <p className='mt-4 rounded-lg bg-gray-50 p-3 text-sm text-gray-500'>
-                No recurring transactions are marked for this account.
+                No credit cards are available for cycle spending.
               </p>
             ) : (
               <ul className='mt-4 divide-y divide-gray-100'>
-                {recurringTransactions.slice(0, 3).map((transaction) => (
+                {creditCardCycleExpenses.map((card) => (
                   <li
-                    key={transaction._id}
+                    key={card._id}
                     className='flex items-center justify-between gap-3 py-3 first:pt-0'
                   >
                     <span className='min-w-0'>
                       <span className='block truncate text-sm font-medium text-gray-800'>
-                        {transaction.description ||
-                          transaction.categoryId?.name ||
-                          'Recurring item'}
+                        {card.name}
                       </span>
                       <span className='text-xs text-gray-400'>
-                        Last recorded {formatDate(transaction.date)} · no schedule date
+                        {formatCycleDate(card.cycle.startDate)} – {formatCycleDate(card.cycle.endDate)}
                       </span>
                     </span>
                     <span className='shrink-0 text-sm font-semibold text-gray-800'>
-                      {formatRupees(transaction.amount)}
+                      {formatRupees(card.total)}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
             <p className='mt-2 text-[11px] text-gray-400'>
-              Recurring transactions have no cadence or next-due date configured yet.
+              Includes expenses charged to each card between the day after the previous closing date
+              and the current closing date.
             </p>
           </article>
         </section>

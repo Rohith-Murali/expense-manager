@@ -24,6 +24,10 @@ const Budgets = lazy(() => import('./pages/Budgets'));
 const Savings = lazy(() => import('./pages/Savings'));
 const Repayments = lazy(() => import('./pages/Repayments'));
 
+const HEALTH_CHECK_INTERVAL_MS = 2000;
+const HEALTH_REQUEST_TIMEOUT_MS = 5000;
+const STARTUP_TIMEOUT_MS = 70000;
+
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useSelector((state) => state.auth);
   return isAuthenticated ? children : <Navigate to='/login' replace />;
@@ -43,19 +47,28 @@ function App() {
     connectionAttempt.current?.abort();
 
     const controller = new AbortController();
-    let timedOut = false;
     connectionAttempt.current = controller;
     setConnectionStatus('connecting');
 
-    const timeoutId = window.setTimeout(() => {
-      timedOut = true;
+    const startupTimeoutId = window.setTimeout(() => {
       controller.abort();
-    }, 90000);
+      if (connectionAttempt.current === controller) {
+        setConnectionStatus('failed');
+      }
+    }, STARTUP_TIMEOUT_MS);
 
     try {
       while (connectionAttempt.current === controller && !controller.signal.aborted) {
+        const healthController = new AbortController();
+        const healthTimeoutId = window.setTimeout(
+          () => healthController.abort(),
+          HEALTH_REQUEST_TIMEOUT_MS,
+        );
+
         try {
-          const response = await fetch(`${API_URL}/health`, { signal: controller.signal });
+          const response = await fetch(`${API_URL}/health`, {
+            signal: healthController.signal,
+          });
           if (response.ok) {
             const health = await response.json();
             if (
@@ -68,17 +81,17 @@ function App() {
             }
           }
         } catch {
-          if (controller.signal.aborted) break;
+          // The backend may still be waking up. Keep polling until the 70s limit.
+        } finally {
+          window.clearTimeout(healthTimeoutId);
         }
 
-        await new Promise((resolve) => window.setTimeout(resolve, 2000));
-      }
+        if (connectionAttempt.current !== controller || controller.signal.aborted) break;
 
-      if (timedOut && connectionAttempt.current === controller) {
-        setConnectionStatus('failed');
+        await new Promise((resolve) => window.setTimeout(resolve, HEALTH_CHECK_INTERVAL_MS));
       }
     } finally {
-      window.clearTimeout(timeoutId);
+      window.clearTimeout(startupTimeoutId);
     }
   }, []);
 

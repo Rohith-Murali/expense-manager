@@ -159,8 +159,9 @@ class TransactionExportService {
   ) => platform.exportFile(name: name, bytes: bytes, mimeType: mimeType);
 
   String _escapeCsv(String value) {
-    if (!value.contains(',') && !value.contains('"') && !value.contains('\n'))
+    if (!value.contains(',') && !value.contains('"') && !value.contains('\n')) {
       return value;
+    }
     return '"${value.replaceAll('"', '""')}"';
   }
 

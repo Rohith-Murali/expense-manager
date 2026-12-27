@@ -97,11 +97,12 @@ class _RepaymentsScreenState extends State<RepaymentsScreen> {
       });
       if (_account != null) await _loadExpenseLookups(_account!.id);
     } on Exception catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = error.toString();
           _loading = false;
         });
+      }
     }
   }
 
@@ -124,8 +125,9 @@ class _RepaymentsScreenState extends State<RepaymentsScreen> {
         _subcategory = null;
         _subcategories = [];
       });
-      if (_category?['_id'] != null)
+      if (_category?['_id'] != null) {
         await _loadSubcategories(_category!['_id'].toString());
+      }
     } on Exception catch (error) {
       if (mounted) setState(() => _error = error.toString());
     }
@@ -232,10 +234,11 @@ class _RepaymentsScreenState extends State<RepaymentsScreen> {
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
     );
-    if (time != null)
+    if (time != null) {
       _date.text = _dateValue(
         DateTime(date.year, date.month, date.day, time.hour, time.minute),
       );
+    }
     setState(() {});
   }
 
@@ -310,7 +313,9 @@ class _RepaymentsScreenState extends State<RepaymentsScreen> {
     _personalShare.clear();
     _notes.clear();
     _date.text = _dateValue(DateTime.now());
-    for (final participant in _participants) participant.dispose();
+    for (final participant in _participants) {
+      participant.dispose();
+    }
     _participants
       ..clear()
       ..add(_ParticipantFields());
@@ -358,7 +363,7 @@ class _RepaymentsScreenState extends State<RepaymentsScreen> {
                     ),
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
-                      value: accountId,
+                      initialValue: accountId,
                       decoration: const InputDecoration(
                         labelText: 'Received into account',
                         prefixIcon: Icon(Icons.account_balance_outlined),
@@ -376,7 +381,7 @@ class _RepaymentsScreenState extends State<RepaymentsScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: participantId,
+                      initialValue: participantId,
                       decoration: const InputDecoration(
                         labelText: 'Repayment from person',
                         prefixIcon: Icon(Icons.person_outline),

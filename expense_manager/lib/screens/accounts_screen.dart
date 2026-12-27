@@ -39,26 +39,29 @@ class _AccountsScreenState extends State<AccountsScreen> {
   }
 
   Future<void> _load({bool showLoading = true}) async {
-    if (showLoading)
+    if (showLoading) {
       setState(() {
         _loading = true;
         _error = null;
       });
+    }
     try {
       final result =
           await (widget.loadAccounts ?? AccountService.instance.loadAccounts)();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _accounts = result;
           _loading = false;
           _error = null;
         });
+      }
     } on Exception catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _loading = false;
           _error = error.toString();
         });
+      }
     }
   }
 
@@ -107,14 +110,16 @@ class _AccountsScreenState extends State<AccountsScreen> {
         account.id,
       );
       await _load(showLoading: false);
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Account deleted.')));
+      }
     } on Exception catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not delete account: $error')),
         );
+      }
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
@@ -168,7 +173,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_form)
+    if (_form) {
       return AccountFormScreen(
         account: _editing,
         onCancel: () => setState(() {
@@ -177,10 +182,13 @@ class _AccountsScreenState extends State<AccountsScreen> {
         }),
         onSaved: _saved,
       );
-    if (_loading && _accounts.isEmpty)
+    }
+    if (_loading && _accounts.isEmpty) {
       return const Center(child: CircularProgressIndicator());
-    if (_error != null && _accounts.isEmpty)
+    }
+    if (_error != null && _accounts.isEmpty) {
       return _AccountsError(message: _error!, onRetry: _load);
+    }
     final active = _accounts.where((a) => !a.isArchived).toList();
     final archived = _accounts.where((a) => a.isArchived).toList();
     final currencies = active.map((a) => a.currency).toSet();

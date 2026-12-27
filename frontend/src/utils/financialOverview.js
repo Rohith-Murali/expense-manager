@@ -13,9 +13,7 @@ export function getFinancialActivityAccounts(accounts = []) {
 export function getCombinedExpenseTotal(accountSummaries = []) {
   return accountSummaries.reduce(
     (total, account) =>
-      total +
-      Number(account.expense || 0) -
-      Number(account.creditCardPurchaseMirrorExpense || 0),
+      total + Number(account.expense || 0) - Number(account.creditCardPurchaseMirrorExpense || 0),
     0,
   );
 }
@@ -25,9 +23,47 @@ function getStatementClosingDate(year, month, closingDay) {
   return new Date(Date.UTC(year, month, Math.min(closingDay, lastDay), 23, 59, 59, 999));
 }
 
+export function getCurrentCreditCardCycle(account, referenceDate = new Date()) {
+  const closingDay = Number(account?.statementClosingDay);
+  if (!closingDay) return null;
+
+  const today = new Date(
+    Date.UTC(
+      referenceDate.getUTCFullYear(),
+      referenceDate.getUTCMonth(),
+      referenceDate.getUTCDate(),
+    ),
+  );
+  const currentMonthClosingDate = getStatementClosingDate(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    closingDay,
+  );
+  const closingMonthOffset = today <= currentMonthClosingDate ? 0 : 1;
+  const currentCycleEnd = getStatementClosingDate(
+    today.getUTCFullYear(),
+    today.getUTCMonth() + closingMonthOffset,
+    closingDay,
+  );
+  const previousCycleEnd = getStatementClosingDate(
+    currentCycleEnd.getUTCFullYear(),
+    currentCycleEnd.getUTCMonth() - 1,
+    closingDay,
+  );
+
+  return {
+    startDate: new Date(previousCycleEnd.getTime() + 1),
+    endDate: currentCycleEnd,
+  };
+}
+
 export function getNextCreditCardDue(account, summary, referenceDate = new Date()) {
   const today = new Date(
-    Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate()),
+    Date.UTC(
+      referenceDate.getUTCFullYear(),
+      referenceDate.getUTCMonth(),
+      referenceDate.getUTCDate(),
+    ),
   );
   const statements = (summary?.statements || [])
     .filter((statement) => new Date(statement.dueDate) >= today)
@@ -97,8 +133,7 @@ export function getGoalsLinkedToAccount(goals, entries, accountId) {
         ...goal,
         currentAmount,
         remainingAmount: Math.max(targetAmount - currentAmount, 0),
-        progressPercent:
-          targetAmount > 0 ? Math.min((currentAmount / targetAmount) * 100, 100) : 0,
+        progressPercent: targetAmount > 0 ? Math.min((currentAmount / targetAmount) * 100, 100) : 0,
       };
     });
 }

@@ -25,7 +25,7 @@ const Savings = lazy(() => import('./pages/Savings'));
 const Repayments = lazy(() => import('./pages/Repayments'));
 
 const HEALTH_CHECK_INTERVAL_MS = 2000;
-const STARTUP_TIMEOUT_MS = 70000;
+const STARTUP_TIMEOUT_MS = 150000;
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useSelector((state) => state.auth);

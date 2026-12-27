@@ -25,8 +25,7 @@ const Savings = lazy(() => import('./pages/Savings'));
 const Repayments = lazy(() => import('./pages/Repayments'));
 
 const HEALTH_CHECK_INTERVAL_MS = 2000;
-const HEALTH_REQUEST_TIMEOUT_MS = 5000;
-const STARTUP_TIMEOUT_MS = 70000;
+const STARTUP_TIMEOUT_MS = 150000;
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useSelector((state) => state.auth);
@@ -59,34 +58,29 @@ function App() {
 
     try {
       while (connectionAttempt.current === controller && !controller.signal.aborted) {
-        const healthController = new AbortController();
-        const healthTimeoutId = window.setTimeout(
-          () => healthController.abort(),
-          HEALTH_REQUEST_TIMEOUT_MS,
-        );
-
         try {
           const response = await fetch(`${API_URL}/health`, {
-            signal: healthController.signal,
+            signal: controller.signal,
           });
+
           if (response.ok) {
             const health = await response.json();
-            if (
-              health.success === true &&
-              connectionAttempt.current === controller &&
-              !controller.signal.aborted
-            ) {
-              setConnectionStatus('connected');
+            if (health.success === true) {
+              if (connectionAttempt.current === controller && !controller.signal.aborted) {
+                setConnectionStatus('connected');
+              }
               return;
             }
           }
-        } catch {
-          // The backend may still be waking up. Keep polling until the 70s limit.
-        } finally {
-          window.clearTimeout(healthTimeoutId);
+        } catch (error) {
+          if (controller.signal.aborted) {
+            break;
+          }
         }
 
-        if (connectionAttempt.current !== controller || controller.signal.aborted) break;
+        if (connectionAttempt.current !== controller || controller.signal.aborted) {
+          break;
+        }
 
         await new Promise((resolve) => window.setTimeout(resolve, HEALTH_CHECK_INTERVAL_MS));
       }

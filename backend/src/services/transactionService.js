@@ -11,6 +11,7 @@ import { CreditCardRepaymentAllocation } from '../models/CreditCardRepaymentAllo
 import { updateAccountBalance } from './accountService.js';
 import * as budgetService from './budgetService.js';
 import { ApiError } from '../utils/ApiError.js';
+import { calculateAccountTransactionBalances } from '../utils/accountTransactionBalances.js';
 import { logger } from '../utils/logger.js';
 import { buildCategoryAnalytics, resolveBudgetPeriod } from '../utils/categoryAnalytics.js';
 import { allocateReservedReceipts, reverseTransferAllocations } from './repaymentService.js';
@@ -542,7 +543,7 @@ export async function create(userId, accountId, data) {
  * Get transactions for account with filters
  */
 export async function getByAccount(userId, accountId, filters = {}) {
-  await assertAccountOwnership(accountId, userId);
+  const account = await assertAccountOwnership(accountId, userId);
 
   const query = { accountId };
 
@@ -571,7 +572,7 @@ export async function getByAccount(userId, accountId, filters = {}) {
     if (filters.maxAmount !== null) query.amount.$lte = filters.maxAmount;
   }
 
-  return await Transaction.find(query)
+  const transactions = await Transaction.find(query)
     .populate('categoryId')
     .populate('subcategoryId')
     .populate('paymentTypeId')
@@ -580,6 +581,30 @@ export async function getByAccount(userId, accountId, filters = {}) {
     .limit(filters.limit || 100)
     .skip(filters.skip || 0)
     .lean();
+
+  if (!filters.includeBalanceAfter) return transactions;
+
+  const [history, receipts] = await Promise.all([
+    Transaction.find({ accountId })
+      .select(
+        '_id type amount date createdAt creditCardAccountId isCreditCardPurchaseMirror',
+      )
+      .lean(),
+    account.type === 'CREDIT_CARD'
+      ? Promise.resolve([])
+      : RepaymentReceipt.find({
+          destinationAccountId: accountId,
+          isDeleted: false,
+        })
+          .select('_id amount date createdAt')
+          .lean(),
+  ]);
+  const balancesAfter = calculateAccountTransactionBalances(account, history, receipts);
+
+  return transactions.map((transaction) => ({
+    ...transaction,
+    balanceAfter: balancesAfter.get(String(transaction._id)),
+  }));
 }
 
 /**
@@ -1291,19 +1316,7 @@ export async function remove(userId, id, accountId) {
  * Get transaction statistics
  */
 export async function getStats(userId, accountId, startDate, endDate) {
-  const account = await assertAccountOwnership(accountId, userId);
-
-  if (account.type === 'INVESTMENTS') {
-    return {
-      income: { total: 0, count: 0 },
-      expense: { total: 0, count: 0 },
-      transferOut: { total: 0, count: 0 },
-      transferIn: { total: 0, count: 0 },
-      creditCardPurchaseMirrorExpense: 0,
-      creditCardExpenses: 0,
-      repaymentReceived: 0,
-    };
-  }
+  await assertAccountOwnership(accountId, userId);
 
   const accountObjectId = new mongoose.Types.ObjectId(accountId);
 
@@ -1429,8 +1442,7 @@ export async function getCategoryWiseAnalytics(
   budgetMonth,
   budgetYear,
 ) {
-  const account = await assertAccountOwnership(accountId, userId);
-  if (account.type === 'INVESTMENTS') return [];
+  await assertAccountOwnership(accountId, userId);
 
   const accountObjectId = new mongoose.Types.ObjectId(accountId);
 

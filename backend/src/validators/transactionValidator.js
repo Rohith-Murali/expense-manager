@@ -222,6 +222,10 @@ export const getAllSchema = z
       .number()
       .optional()
       .transform((v) => (v !== undefined ? Math.abs(v) : null)),
+    includeBalanceAfter: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
     limit: z.coerce.number().int().min(1).max(1000).optional().default(100),
     skip: z.coerce.number().int().nonnegative().optional().default(0),
   })

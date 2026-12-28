@@ -77,11 +77,11 @@ export async function ensureOthersDestination(accountId, type) {
   return { categoryId: category._id, subcategoryId: noneSubcategory._id };
 }
 
-export function transactionMoveConfirmationError(count) {
+export function transactionMoveConfirmationError(count, destination = 'Others - None') {
   return new ApiError(
     409,
-    `This will move ${count} transaction${count === 1 ? '' : 's'} to Others - None. Confirm to continue.`,
-    { requiresTransactionMove: true, transactionCount: count, destination: 'Others - None' },
+    `This will move ${count} transaction${count === 1 ? '' : 's'} to ${destination}. Confirm to continue.`,
+    { requiresTransactionMove: true, transactionCount: count, destination },
   );
 }
 
@@ -97,6 +97,33 @@ export async function moveTransactionsToOthers(accountId, type, filter, confirme
     $set: {
       categoryId: destination.categoryId,
       subcategoryId: destination.subcategoryId,
+    },
+  });
+
+  return {
+    transactionCount,
+    movedCount: result.modifiedCount ?? result.nModified ?? transactionCount,
+  };
+}
+
+export async function moveTransactionsToParentNone(
+  accountId,
+  parentCategory,
+  filter,
+  confirmed = false,
+) {
+  const transactionCount = await Transaction.countDocuments(filter);
+  const destination = `${parentCategory.name} - ${DEFAULT_NONE_SUBCATEGORY.name}`;
+  if (transactionCount && !confirmed) {
+    throw transactionMoveConfirmationError(transactionCount, destination);
+  }
+  if (!transactionCount) return { transactionCount: 0, movedCount: 0 };
+
+  const noneSubcategory = await ensureNoneSubcategory(parentCategory);
+  const result = await Transaction.updateMany(filter, {
+    $set: {
+      categoryId: parentCategory._id,
+      subcategoryId: noneSubcategory._id,
     },
   });
 

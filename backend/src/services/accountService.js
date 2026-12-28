@@ -234,6 +234,10 @@ export async function updateAccount(accountId, userId, updates) {
     throw new ApiError(404, 'ACCOUNT_NOT_FOUND');
   }
 
+  if (Object.hasOwn(allowed, 'openingBalance') || resultingType !== existing.type) {
+    account.currentBalance = await updateAccountBalance(accountId);
+  }
+
   return account;
 }
 
@@ -421,19 +425,6 @@ export async function getAccountTransactions(accountId, userId, options) {
  */
 export async function getAccountStats(accountId, userId) {
   await assertAccountOwnership(accountId, userId);
-  const account = await Account.findById(accountId).select('type').lean();
-
-  if (account?.type === 'INVESTMENTS') {
-    return {
-      totalIncome: 0,
-      totalExpense: 0,
-      netChange: 0,
-      incomeCount: 0,
-      expenseCount: 0,
-      totalTransactions: 0,
-    };
-  }
-
   const stats = await Transaction.aggregate([
     {
       $match: {

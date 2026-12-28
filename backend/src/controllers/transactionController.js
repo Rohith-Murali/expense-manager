@@ -21,6 +21,7 @@ export const getAll = async (req, res) => {
     maxAmount: req.query.maxAmount ? parseFloat(req.query.maxAmount) : null,
     limit: req.query.limit ? parseInt(req.query.limit) : 100,
     skip: req.query.skip ? parseInt(req.query.skip) : 0,
+    includeBalanceAfter: req.query.includeBalanceAfter,
   };
   const transactions = await transactionService.getByAccount(
     req.user._id,

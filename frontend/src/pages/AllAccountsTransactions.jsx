@@ -8,6 +8,7 @@ import { getTransactions } from '../services/transactionService';
 import AllAccountsFilterModal from '../components/AllAccountsFilterModal';
 import { logger } from '../utils/logger';
 import { filterAndSortTransactions, getCombinedTransactionRows } from '../utils/transactionList';
+import { getFinancialActivityAccounts } from '../utils/financialOverview';
 
 const MODE_TO_TITLE = {
   all: 'All Transactions',
@@ -103,15 +104,16 @@ const AllAccountsTransactions = ({ mode = 'all' }) => {
       const accounts = Array.isArray(accountsResponse)
         ? accountsResponse
         : accountsResponse?.data || [];
-      setAccounts(accounts);
+      const transactionAccounts = getFinancialActivityAccounts(accounts);
+      setAccounts(transactionAccounts);
 
-      if (!accounts.length) {
+      if (!transactionAccounts.length) {
         setTransactions([]);
         return;
       }
 
       const txLists = await Promise.all(
-        accounts.map(async (acc) => {
+        transactionAccounts.map(async (acc) => {
           try {
             const list = await getTransactions(acc._id, { limit: 1000 });
             const transactionsArr = Array.isArray(list) ? list : list?.data || [];

@@ -2,7 +2,7 @@ import { Subcategory } from '../models/Subcategory.js';
 import { Category } from '../models/Category.js';
 import { Account } from '../models/Account.js';
 import { ApiError } from '../utils/ApiError.js';
-import { moveTransactionsToOthers } from './transactionMigrationService.js';
+import { moveTransactionsToParentNone } from './transactionMigrationService.js';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_SUBCATEGORIES,
@@ -280,9 +280,9 @@ async function moveSubcategoryTransactions(
   parentCategory,
   confirmTransactionMove,
 ) {
-  return await moveTransactionsToOthers(
+  return await moveTransactionsToParentNone(
     accountId,
-    parentCategory.type,
+    parentCategory,
     {
       accountId,
       categoryId: parentCategory._id,

@@ -29,6 +29,13 @@ function normalizeName(value) {
 export async function create(userId, accountId, data) {
   await assertAccountOwnership(accountId, userId);
 
+  if (data.isDefault) {
+    await PaymentType.updateMany(
+      { accountId, type: data.type },
+      { $set: { isDefault: false } },
+    );
+  }
+
   const paymentType = new PaymentType({
     ...data,
     accountId,
@@ -56,6 +63,16 @@ export async function getById(userId, id, accountId) {
 
 export async function update(userId, id, accountId, data) {
   await assertAccountOwnership(accountId, userId);
+
+  if (data.isDefault) {
+    const existing = await PaymentType.findOne({ _id: id, accountId });
+    if (existing) {
+      await PaymentType.updateMany(
+        { accountId, type: data.type || existing.type, _id: { $ne: id } },
+        { $set: { isDefault: false } },
+      );
+    }
+  }
 
   const paymentType = await PaymentType.findOneAndUpdate({ _id: id, accountId }, data, {
     new: true,

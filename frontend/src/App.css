@@ -5,6 +5,16 @@
   flex-direction: column;
 }
 
+.connection-screen {
+  min-height: 100vh;
+}
+
+.connection-spinner {
+  margin: 0 auto 1rem;
+  border-color: rgba(20, 184, 166, 0.18);
+  border-top-color: var(--color-primary);
+}
+
 .content-wrapper {
   flex: 1;
   display: flex;

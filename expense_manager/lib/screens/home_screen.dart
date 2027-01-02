@@ -280,6 +280,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         _showAllTransactions = false;
                         _showBudgetScreen = false;
                       }),
+                      onNavigate: _selectSection,
+                      appLayoutBuilder: wrapInAppLayout,
                     )
                   : AccountDetailsScreen(
                       account: _openedAccount!,

@@ -45,10 +45,12 @@ class AccountTransaction {
     this.category,
     this.categoryId,
     this.categoryIcon,
+    this.categoryColor,
     this.subcategory,
     this.subcategoryId,
     this.paymentType,
     this.paymentTypeIcon,
+    this.paymentTypeColor,
   });
 
   final String id;
@@ -60,20 +62,58 @@ class AccountTransaction {
   final String? category;
   final String? categoryId;
   final String? categoryIcon;
+  final String? categoryColor;
   final String? subcategory;
   final String? subcategoryId;
   final String? paymentType;
   final String? paymentTypeIcon;
+  final String? paymentTypeColor;
 }
 
 class AccountTransactionSummary {
   const AccountTransactionSummary({
     required this.income,
     required this.expenses,
+    this.transferIn = 0,
+    this.transferOut = 0,
+    this.repaymentsReceived = 0,
+    this.creditCardExpenses = 0,
   });
 
   final double income;
   final double expenses;
+  final double transferIn;
+  final double transferOut;
+  final double repaymentsReceived;
+  final double creditCardExpenses;
+
+  double get transfers => transferIn + transferOut;
+}
+
+class CreditCardCycleExpense {
+  const CreditCardCycleExpense({
+    required this.accountId,
+    required this.name,
+    required this.cycleStartDate,
+    required this.cycleEndDate,
+    required this.amount,
+  });
+
+  final String accountId;
+  final String name;
+  final DateTime cycleStartDate;
+  final DateTime cycleEndDate;
+  final double amount;
+}
+
+class CreditCardCycleSpending {
+  const CreditCardCycleSpending({
+    required this.expenses,
+    required this.warnings,
+  });
+
+  final List<CreditCardCycleExpense> expenses;
+  final List<String> warnings;
 }
 
 class DashboardObligation {
@@ -226,6 +266,9 @@ class DashboardService {
         categoryIcon: category?['icon'] is String
             ? category!['icon'] as String
             : null,
+        categoryColor: category?['color'] is String
+            ? category!['color'] as String
+            : null,
         subcategory: subcategory?['name'] is String
             ? subcategory!['name'] as String
             : null,
@@ -245,6 +288,9 @@ class DashboardService {
             ? 'card'
             : type == 'transfer-in' || type == 'transfer-out'
             ? 'bank'
+            : null,
+        paymentTypeColor: paymentType?['color'] is String
+            ? paymentType!['color'] as String
             : null,
       );
     }).toList();
@@ -268,6 +314,89 @@ class DashboardService {
     return AccountTransactionSummary(
       income: _number(income['total']),
       expenses: _number(expenses['total']),
+      transferIn: _number(
+        _map(stats['transferIn'], 'Transfer-in summary')['total'],
+      ),
+      transferOut: _number(
+        _map(stats['transferOut'], 'Transfer-out summary')['total'],
+      ),
+      repaymentsReceived: _number(stats['repaymentReceived']),
+      creditCardExpenses: _number(stats['creditCardExpenses']),
+    );
+  }
+
+  Future<CreditCardCycleSpending> loadCreditCardCycleSpending({
+    DateTime? referenceDate,
+  }) async {
+    final rawAccounts = await AuthService.instance.getData(
+      '/accounts',
+      queryParameters: const {'includeArchived': 'false'},
+    );
+    final accounts = _mapList(rawAccounts, 'Accounts');
+    final cycleAccounts =
+        <({String id, String name, DateTime start, DateTime end})>[];
+    final reference = (referenceDate ?? DateTime.now()).toUtc();
+    final now = DateTime.utc(reference.year, reference.month, reference.day);
+
+    for (final account in accounts.where(
+      (item) => item['type'] == 'CREDIT_CARD',
+    )) {
+      final id = account['_id'];
+      final name = account['name'];
+      if (id is! String || name is! String) {
+        throw const DashboardDataException(
+          'A credit card account has incomplete details.',
+        );
+      }
+      final closingDay = _integer(account['statementClosingDay']);
+      if (closingDay <= 0) continue;
+      final cycle = _currentCreditCardCycle(now, closingDay);
+      cycleAccounts.add((
+        id: id,
+        name: name,
+        start: cycle.start,
+        end: cycle.end,
+      ));
+    }
+
+    final results =
+        await Future.wait<({CreditCardCycleExpense? expense, String? warning})>(
+          cycleAccounts.map((card) async {
+            try {
+              final summary = await loadAccountTransactionSummary(
+                card.id,
+                startDate: card.start,
+                endDate: card.end,
+              );
+              return (
+                expense: CreditCardCycleExpense(
+                  accountId: card.id,
+                  name: card.name,
+                  cycleStartDate: card.start,
+                  cycleEndDate: card.end,
+                  amount: summary.expenses,
+                ),
+                warning: null,
+              );
+            } on Exception catch (error) {
+              return (
+                expense: null,
+                warning:
+                    'Cycle spending for ${card.name} is unavailable. $error',
+              );
+            }
+          }),
+        );
+
+    return CreditCardCycleSpending(
+      expenses: [
+        for (final result in results)
+          if (result.expense != null) result.expense!,
+      ],
+      warnings: [
+        for (final result in results)
+          if (result.warning != null) result.warning!,
+      ],
     );
   }
 
@@ -614,4 +743,45 @@ class _AccountSummary {
   final double expense;
   final double budget;
   final List<DashboardObligation> obligations;
+}
+
+({DateTime start, DateTime end}) _currentCreditCardCycle(
+  DateTime referenceDate,
+  int closingDay,
+) {
+  final today = referenceDate.toUtc();
+  final currentMonthClosing = _creditCardClosingDate(
+    today.year,
+    today.month,
+    closingDay,
+  );
+  final closingMonthOffset = today.isAfter(currentMonthClosing) ? 1 : 0;
+  final cycleEnd = _creditCardClosingDate(
+    today.year,
+    today.month + closingMonthOffset,
+    closingDay,
+  );
+  final previousCycleEnd = _creditCardClosingDate(
+    cycleEnd.year,
+    cycleEnd.month - 1,
+    closingDay,
+  );
+
+  return (
+    start: previousCycleEnd.add(const Duration(milliseconds: 1)),
+    end: cycleEnd,
+  );
+}
+
+DateTime _creditCardClosingDate(int year, int month, int closingDay) {
+  final lastDay = DateTime.utc(year, month + 1, 0).day;
+  return DateTime.utc(
+    year,
+    month,
+    closingDay.clamp(1, lastDay).toInt(),
+    23,
+    59,
+    59,
+    999,
+  );
 }

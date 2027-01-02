@@ -71,6 +71,18 @@ void main() {
             ),
             onBack: () {},
             repository: repository,
+            loadTransactions: (_) async => [
+              AccountTransaction(
+                id: 'card-expense-1',
+                type: 'expense',
+                amount: 85,
+                date: DateTime.utc(2026, 12, 1),
+                description: 'Coffee purchase',
+                category: 'Food',
+                categoryIcon: 'food',
+                balanceAfter: 473,
+              ),
+            ],
           ),
         ),
       ),
@@ -78,6 +90,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Credit Card'), findsOneWidget);
+    expect(find.byTooltip('Back to accounts'), findsOneWidget);
+    expect(
+      tester.getSize(find.byTooltip('Back to accounts')),
+      const Size(36, 36),
+    );
+    expect(find.text('Card Summary'), findsOneWidget);
     expect(find.text('OUTSTANDING'), findsOneWidget);
     expect(find.text('AVAILABLE CREDIT'), findsOneWidget);
     expect(find.text('CREDIT LIMIT'), findsOneWidget);
@@ -107,7 +125,13 @@ void main() {
     expect(repository.recordedAmount, 500);
     expect(repository.recordedDescription, 'Payment to Credit Card');
     expect(repository.recordedAllocations, isEmpty);
+    await tester.drag(find.byType(ListView), const Offset(0, 1200));
+    await tester.pumpAndSettle();
     expect(find.text('Payment recorded.'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent transactions'), findsOneWidget);
+    expect(find.text('Coffee purchase'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -129,6 +153,7 @@ void main() {
               ),
               onBack: () {},
               repository: repository,
+              loadTransactions: (_) async => const [],
             ),
           ),
         ),
@@ -138,6 +163,12 @@ void main() {
       expect(
         find.text('No closed statement is currently due.'),
         findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.text('₹400.00')).style?.color,
+        AppTheme.isDark(tester.element(find.text('₹400.00')))
+            ? AppTheme.repayment
+            : AppTheme.lightRepayment,
       );
       expect(tester.takeException(), isNull);
     }
@@ -163,6 +194,7 @@ void main() {
             ),
             onBack: () {},
             repository: repository,
+            loadTransactions: (_) async => const [],
           ),
         ),
       ),

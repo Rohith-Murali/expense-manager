@@ -1,9 +1,11 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/budget_service.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/color_utils.dart';
 import '../widgets/compact_back_button.dart';
 import 'transaction_detail_screen.dart';
 
@@ -16,6 +18,8 @@ class AccountDetailsScreen extends StatefulWidget {
     required this.onNavigate,
     this.loadTransactions,
     this.loadSummary,
+    this.loadBudgetSnapshot,
+    this.loadCreditCardCycleSpending,
     this.transactionRepository,
     this.appLayoutBuilder,
     super.key,
@@ -36,6 +40,12 @@ class AccountDetailsScreen extends StatefulWidget {
     required DateTime endDate,
   })?
   loadSummary;
+  final Future<BudgetSnapshot> Function(
+    DashboardAccount account,
+    DateTime period,
+  )?
+  loadBudgetSnapshot;
+  final Future<CreditCardCycleSpending> Function()? loadCreditCardCycleSpending;
   final TransactionDetailRepository? transactionRepository;
   final Widget Function(Widget child)? appLayoutBuilder;
 
@@ -46,10 +56,16 @@ class AccountDetailsScreen extends StatefulWidget {
 class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
   List<AccountTransaction>? _transactions;
   AccountTransactionSummary? _summary;
+  BudgetSnapshot? _budgetSnapshot;
+  CreditCardCycleSpending? _creditCardCycleSpending;
   String? _error;
   String? _summaryError;
+  String? _budgetError;
+  String? _creditCardCycleError;
   bool _isLoading = true;
   bool _isSummaryLoading = true;
+  bool _isBudgetLoading = true;
+  bool _isCreditCardCycleLoading = true;
   _AccountPeriod _period = _AccountPeriod.monthly;
   DateTime _periodDate = DateTime.now();
 
@@ -58,6 +74,33 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
     super.initState();
     _loadTransactions();
     _loadSummary();
+    _loadBudgetSnapshot();
+    _loadCreditCardCycleSpending();
+  }
+
+  Future<void> _loadBudgetSnapshot() async {
+    setState(() {
+      _isBudgetLoading = true;
+      _budgetError = null;
+    });
+    try {
+      final now = DateTime.now();
+      final period = DateTime(now.year, now.month);
+      final loader =
+          widget.loadBudgetSnapshot ?? BudgetService.instance.loadSnapshot;
+      final snapshot = await loader(widget.account, period);
+      if (!mounted) return;
+      setState(() {
+        _budgetSnapshot = snapshot;
+        _isBudgetLoading = false;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _budgetError = error.toString();
+        _isBudgetLoading = false;
+      });
+    }
   }
 
   Future<void> _loadTransactions() async {
@@ -120,6 +163,30 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
       setState(() => _summaryError = error.toString());
     } finally {
       if (mounted) setState(() => _isSummaryLoading = false);
+    }
+  }
+
+  Future<void> _loadCreditCardCycleSpending() async {
+    setState(() {
+      _isCreditCardCycleLoading = true;
+      _creditCardCycleError = null;
+    });
+    try {
+      final spending = widget.loadCreditCardCycleSpending != null
+          ? await widget.loadCreditCardCycleSpending!()
+          : await DashboardService.instance.loadCreditCardCycleSpending();
+      if (!mounted) return;
+      setState(() {
+        _creditCardCycleSpending = spending;
+        _creditCardCycleError = spending.warnings.isEmpty
+            ? null
+            : spending.warnings.join('\n');
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _creditCardCycleError = error.toString());
+    } finally {
+      if (mounted) setState(() => _isCreditCardCycleLoading = false);
     }
   }
 
@@ -235,6 +302,177 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
     }
   }
 
+  Widget _buildCreditCardCycleSpendingCard() {
+    final spending = _creditCardCycleSpending;
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: AppTheme.cardGradientFor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppTheme.borderHighlightFor(context).withValues(alpha: .6),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryFor(context).withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  Icons.credit_card_outlined,
+                  color: AppTheme.primaryFor(context),
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Credit Card Cycle Spending',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'Current billing cycle by card',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: _mutedColor(context),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.credit_card,
+                color: AppTheme.isDark(context)
+                    ? AppTheme.chartViolet
+                    : AppTheme.lightTransfer,
+                size: 20,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_isCreditCardCycleLoading && spending == null)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (spending?.expenses.isEmpty ?? true)
+            _TransactionMessage(
+              message: _creditCardCycleError == null
+                  ? 'No credit cards are available for cycle spending.'
+                  : 'Credit card cycle spending could not be loaded.',
+              actionLabel: _creditCardCycleError == null ? null : 'Retry',
+              onAction: _creditCardCycleError == null
+                  ? null
+                  : _loadCreditCardCycleSpending,
+            )
+          else
+            ...spending!.expenses.map(_buildCreditCardCycleRow),
+          if (_creditCardCycleError != null &&
+              spending?.expenses.isNotEmpty == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _creditCardCycleError!,
+                style: TextStyle(
+                  color: AppTheme.warningFor(context),
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            'Includes expenses charged to each card between the day after the '
+            'previous closing date and the current closing date.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: _mutedColor(context),
+              fontSize: 10,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCreditCardCycleRow(CreditCardCycleExpense expense) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+      decoration: BoxDecoration(
+        color: _surfaceColor(context).withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: AppTheme.isDark(context)
+                  ? AppTheme.chartViolet.withValues(alpha: .18)
+                  : AppTheme.lightVioletGradient.colors.first,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              Icons.credit_card_outlined,
+              color: AppTheme.isDark(context)
+                  ? AppTheme.primaryBright
+                  : AppTheme.chartViolet,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  expense.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _textColor(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '${_formatCycleDate(expense.cycleStartDate)} – '
+                  '${_formatCycleDate(expense.cycleEndDate)}',
+                  style: TextStyle(color: _mutedColor(context), fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _currencyFormat.format(expense.amount),
+            style: TextStyle(
+              color: _textColor(context),
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openNewTransaction() async {
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -267,11 +505,6 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
             .toList()
           ..sort((left, right) => right.date!.compareTo(left.date!));
     final recentTransactions = periodTransactions.take(5).toList();
-    final periodUnit = switch (_period) {
-      _AccountPeriod.weekly => 'week',
-      _AccountPeriod.monthly => 'month',
-      _AccountPeriod.yearly => 'year',
-    };
     final transactionRows = <Widget>[];
 
     if (_isLoading && _transactions == null) {
@@ -401,6 +634,11 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _CurrentBalanceCard(balance: account.balance),
+              ),
               if (account.type == 'SAVINGS') ...[
                 const SizedBox(height: 12),
                 Padding(
@@ -453,8 +691,10 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
               const SizedBox(height: 14),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _PeriodSelector(
+                child: _PeriodSummaryCard(
                   period: _period,
+                  summary: _summary,
+                  isLoading: _isSummaryLoading,
                   label: _periodLabel,
                   canMoveForward: _canMoveForward,
                   onSelect: _selectPeriod,
@@ -475,17 +715,17 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
               const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _AccountBalanceCard(
-                  account: account,
-                  summary: _summary,
-                  periodUnit: periodUnit,
-                  isSummaryLoading: _isSummaryLoading,
+                child: _MonthlyBudgetCard(
+                  snapshot: _budgetSnapshot,
+                  isLoading: _isBudgetLoading,
+                  error: _budgetError,
+                  onRetry: _loadBudgetSnapshot,
                 ),
               ),
               const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _AccountBudgetCard(account: account),
+                child: _buildCreditCardCycleSpendingCard(),
               ),
               const SizedBox(height: 12),
               Padding(
@@ -584,228 +824,53 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
   }
 }
 
-class _AccountBalanceCard extends StatelessWidget {
-  const _AccountBalanceCard({
-    required this.account,
-    required this.summary,
-    required this.periodUnit,
-    required this.isSummaryLoading,
-  });
+class _CurrentBalanceCard extends StatelessWidget {
+  const _CurrentBalanceCard({required this.balance});
 
-  final DashboardAccount account;
-  final AccountTransactionSummary? summary;
-  final String periodUnit;
-  final bool isSummaryLoading;
+  final double balance;
 
   @override
   Widget build(BuildContext context) {
-    final isCreditCard = account.type == 'CREDIT_CARD';
-    final isDark = AppTheme.isDark(context);
-    final outlineColor = isDark ? AppTheme.primaryBright : AppTheme.primaryDark;
-
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       decoration: BoxDecoration(
         gradient: AppTheme.balanceGradientFor(context),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: outlineColor.withValues(alpha: .5)),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primary.withValues(alpha: isDark ? .16 : .10),
-            blurRadius: 20,
-            offset: const Offset(0, 7),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isCreditCard ? 'OUTSTANDING BALANCE' : 'CURRENT BALANCE',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .78),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: .9,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _currencyFormat.format(account.balance),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .14),
-                  borderRadius: BorderRadius.circular(17),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: .18),
-                  ),
-                ),
-                child: Icon(
-                  isCreditCard
-                      ? Icons.credit_card_outlined
-                      : Icons.account_balance_wallet_outlined,
-                  color: Colors.white,
-                  size: 26,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Container(height: 1, color: Colors.white.withValues(alpha: .2)),
-          const SizedBox(height: 13),
-          Row(
-            children: [
-              Expanded(
-                child: _BalanceMetric(
-                  label: 'Income this $periodUnit',
-                  amount: summary?.income,
-                  icon: Icons.south_west,
-                  isLoading: isSummaryLoading,
-                ),
-              ),
-              Container(
-                width: 1,
-                height: 34,
-                color: Colors.white.withValues(alpha: .2),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 14),
-                  child: _BalanceMetric(
-                    label: 'Spent this $periodUnit',
-                    amount: summary?.expenses,
-                    icon: Icons.north_east,
-                    isLoading: isSummaryLoading,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AccountBudgetCard extends StatelessWidget {
-  const _AccountBudgetCard({required this.account});
-
-  final DashboardAccount account;
-
-  @override
-  Widget build(BuildContext context) {
-    final budget = account.monthlyBudget;
-    final spent = account.monthlyExpenses;
-    final hasBudget = budget > 0;
-    final remaining = budget - spent;
-    final progress = hasBudget ? (spent / budget).clamp(0, 1).toDouble() : 0.0;
-    final progressColor = remaining < 0
-        ? AppTheme.expenseFor(context)
-        : AppTheme.primaryFor(context);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: AppTheme.cardGradientFor(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _borderColor(context)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Monthly budget',
-                      style: TextStyle(
-                        color: _textColor(context),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      DateFormat('MMMM yyyy', 'en_IN').format(DateTime.now()),
-                      style: TextStyle(
-                        color: _mutedColor(context),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                color: AppTheme.primaryFor(context),
-                size: 21,
-              ),
-            ],
+          const Icon(
+            Icons.account_balance_wallet_outlined,
+            color: Colors.white,
+            size: 26,
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _BudgetMetric(
-                  label: 'Total budget',
-                  value: _currencyFormat.format(budget),
-                  color: _textColor(context),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Current balance',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: .82),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _BudgetMetric(
-                  label: 'Spent',
-                  value: _currencyFormat.format(spent),
-                  color: AppTheme.expenseFor(context),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _currencyFormat.format(balance),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _BudgetMetric(
-                  label: 'Remaining',
-                  value: hasBudget ? _currencyFormat.format(remaining) : '—',
-                  color: remaining < 0
-                      ? AppTheme.expenseFor(context)
-                      : AppTheme.incomeFor(context),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 7,
-              backgroundColor: AppTheme.isDark(context)
-                  ? AppTheme.border
-                  : AppTheme.lightBorder,
-              color: progressColor,
+              ],
             ),
           ),
         ],
@@ -814,36 +879,140 @@ class _AccountBudgetCard extends StatelessWidget {
   }
 }
 
-class _BudgetMetric extends StatelessWidget {
-  const _BudgetMetric({
+class _MonthlyBudgetCard extends StatelessWidget {
+  const _MonthlyBudgetCard({
+    required this.snapshot,
+    required this.isLoading,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final BudgetSnapshot? snapshot;
+  final bool isLoading;
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final budget = snapshot?.monthlyAmount;
+    final spent = snapshot?.spent;
+    final remaining = budget != null && spent != null ? budget - spent : null;
+    final progress = budget == null || budget <= 0 || spent == null
+        ? 0.0
+        : (spent / budget).clamp(0.0, 1.0);
+
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        gradient: AppTheme.cardGradientFor(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppTheme.borderHighlightFor(context).withValues(alpha: .6),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Monthly budget',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              _BudgetSummaryMetric(
+                label: 'Budget',
+                amount: budget,
+                isLoading: isLoading,
+                color: AppTheme.primaryFor(context),
+              ),
+              _BudgetSummaryMetric(
+                label: 'Spent',
+                amount: spent,
+                isLoading: isLoading,
+                color: AppTheme.expenseFor(context),
+              ),
+              _BudgetSummaryMetric(
+                label: 'Remaining',
+                amount: remaining,
+                isLoading: isLoading,
+                color: remaining != null && remaining < 0
+                    ? AppTheme.expenseFor(context)
+                    : AppTheme.incomeFor(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: theme.colorScheme.outlineVariant,
+              color: remaining != null && remaining < 0
+                  ? AppTheme.expenseFor(context)
+                  : AppTheme.primaryFor(context),
+            ),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Could not load monthly budget. $error',
+                    style: TextStyle(
+                      color: AppTheme.warningFor(context),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                TextButton(onPressed: onRetry, child: const Text('Retry')),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetSummaryMetric extends StatelessWidget {
+  const _BudgetSummaryMetric({
     required this.label,
-    required this.value,
+    required this.amount,
+    required this.isLoading,
     required this.color,
   });
 
   final String label;
-  final String value;
+  final double? amount;
+  final bool isLoading;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
+    return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: _mutedColor(context), fontSize: 10),
+            style: TextStyle(
+              color: _mutedColor(context),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              value,
+              _formatSummaryAmount(amount, isLoading),
               style: TextStyle(
                 color: color,
                 fontSize: 13,
@@ -857,9 +1026,11 @@ class _BudgetMetric extends StatelessWidget {
   }
 }
 
-class _PeriodSelector extends StatelessWidget {
-  const _PeriodSelector({
+class _PeriodSummaryCard extends StatelessWidget {
+  const _PeriodSummaryCard({
     required this.period,
+    required this.summary,
+    required this.isLoading,
     required this.label,
     required this.canMoveForward,
     required this.onSelect,
@@ -867,6 +1038,8 @@ class _PeriodSelector extends StatelessWidget {
   });
 
   final _AccountPeriod period;
+  final AccountTransactionSummary? summary;
+  final bool isLoading;
   final String label;
   final bool canMoveForward;
   final ValueChanged<_AccountPeriod> onSelect;
@@ -874,75 +1047,239 @@ class _PeriodSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final accent = AppTheme.primaryFor(context);
+    final metrics = [
+      _PeriodMetricData(
+        label: 'Income',
+        value: _formatSummaryAmount(summary?.income, isLoading),
+        icon: Icons.south_west,
+        color: AppTheme.incomeFor(context),
+        gradient: AppTheme.incomeGradientFor(context),
+      ),
+      _PeriodMetricData(
+        label: 'Expense',
+        value: _formatSummaryAmount(summary?.expenses, isLoading),
+        icon: Icons.north_east,
+        color: AppTheme.expenseFor(context),
+        gradient: AppTheme.expenseGradientFor(context),
+      ),
+      _PeriodMetricData(
+        label: 'Transfer',
+        value: _formatSummaryAmount(summary?.transfers, isLoading),
+        icon: Icons.swap_horiz,
+        color: AppTheme.transferFor(context),
+        gradient: AppTheme.cyanGradientFor(context),
+      ),
+      _PeriodMetricData(
+        label: 'Repayments received',
+        value: _formatSummaryAmount(summary?.repaymentsReceived, isLoading),
+        icon: Icons.handshake_outlined,
+        color: AppTheme.repaymentFor(context),
+        gradient: AppTheme.repaymentGradientFor(context),
+      ),
+      _PeriodMetricData(
+        label: 'Credit card expenses',
+        value: _formatSummaryAmount(summary?.creditCardExpenses, isLoading),
+        icon: Icons.credit_card_outlined,
+        color: AppTheme.creditCardExpenseFor(context),
+        gradient: AppTheme.creditCardExpenseGradientFor(context),
+      ),
+    ];
 
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         gradient: AppTheme.cardGradientFor(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _borderColor(context)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppTheme.borderHighlightFor(context).withValues(alpha: .6),
+        ),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              _PeriodOption(
-                label: 'Weekly',
-                selected: period == _AccountPeriod.weekly,
-                onTap: () => onSelect(_AccountPeriod.weekly),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradientFor(context),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.bar_chart_rounded,
+                  color: Colors.white,
+                  size: 19,
+                ),
               ),
-              const SizedBox(width: 6),
-              _PeriodOption(
-                label: 'Monthly',
-                selected: period == _AccountPeriod.monthly,
-                onTap: () => onSelect(_AccountPeriod.monthly),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Period Summary',
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: _secondaryColor(context),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 6),
-              _PeriodOption(
-                label: 'Yearly',
-                selected: period == _AccountPeriod.yearly,
-                onTap: () => onSelect(_AccountPeriod.yearly),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
               IconButton(
                 tooltip: 'Previous period',
                 onPressed: () => onMove(-1),
                 visualDensity: VisualDensity.compact,
-                style: IconButton.styleFrom(
-                  foregroundColor: accent,
-                  backgroundColor: theme.colorScheme.surface,
-                  side: BorderSide(color: _borderColor(context)),
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 30,
                 ),
+                padding: EdgeInsets.zero,
                 icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: _textColor(context),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
               ),
               IconButton(
                 tooltip: 'Next period',
                 onPressed: canMoveForward ? () => onMove(1) : null,
                 visualDensity: VisualDensity.compact,
-                style: IconButton.styleFrom(
-                  foregroundColor: accent,
-                  backgroundColor: theme.colorScheme.surface,
-                  side: BorderSide(color: _borderColor(context)),
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 30,
                 ),
+                padding: EdgeInsets.zero,
                 icon: const Icon(Icons.chevron_right),
               ),
             ],
+          ),
+          const SizedBox(height: 7),
+          _PeriodSelector(period: period, onSelect: onSelect),
+          const SizedBox(height: 8),
+          _buildMetricRow(metrics.take(3).toList()),
+          const SizedBox(height: 6),
+          _buildMetricRow(metrics.skip(3).toList()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricRow(List<_PeriodMetricData> metrics) {
+    return Row(
+      children: [
+        for (var index = 0; index < metrics.length; index++) ...[
+          if (index > 0) const SizedBox(width: 6),
+          Expanded(child: _PeriodMetricTile(metric: metrics[index])),
+        ],
+      ],
+    );
+  }
+}
+
+String _formatSummaryAmount(double? amount, bool isLoading) =>
+    isLoading || amount == null ? '—' : _currencyFormat.format(amount);
+
+class _PeriodMetricData {
+  const _PeriodMetricData({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+    required this.gradient,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final Gradient gradient;
+}
+
+class _PeriodMetricTile extends StatelessWidget {
+  const _PeriodMetricTile({required this.metric});
+
+  final _PeriodMetricData metric;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 66),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+      decoration: BoxDecoration(
+        gradient: metric.gradient,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: metric.color.withValues(alpha: .38)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(metric.icon, color: metric.color, size: 17),
+          const SizedBox(height: 2),
+          Text(
+            metric.label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppTheme.textPrimaryFor(context),
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              metric.value,
+              style: TextStyle(
+                color: metric.color,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeriodSelector extends StatelessWidget {
+  const _PeriodSelector({required this.period, required this.onSelect});
+
+  final _AccountPeriod period;
+  final ValueChanged<_AccountPeriod> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppTheme.cardFor(context).withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Row(
+        children: [
+          _PeriodOption(
+            label: 'Weekly',
+            selected: period == _AccountPeriod.weekly,
+            onTap: () => onSelect(_AccountPeriod.weekly),
+          ),
+          const SizedBox(width: 3),
+          _PeriodOption(
+            label: 'Monthly',
+            selected: period == _AccountPeriod.monthly,
+            onTap: () => onSelect(_AccountPeriod.monthly),
+          ),
+          const SizedBox(width: 3),
+          _PeriodOption(
+            label: 'Yearly',
+            selected: period == _AccountPeriod.yearly,
+            onTap: () => onSelect(_AccountPeriod.yearly),
           ),
         ],
       ),
@@ -972,10 +1309,10 @@ class _PeriodOption extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           child: Container(
-            height: 36,
+            height: 28,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: selected
                     ? accent.withValues(alpha: .4)
@@ -986,76 +1323,13 @@ class _PeriodOption extends StatelessWidget {
               label,
               style: TextStyle(
                 color: selected ? accent : _secondaryColor(context),
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _BalanceMetric extends StatelessWidget {
-  const _BalanceMetric({
-    required this.label,
-    required this.amount,
-    required this.icon,
-    required this.isLoading,
-  });
-
-  final String label;
-  final double? amount;
-  final IconData icon;
-  final bool isLoading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, color: Colors.white.withValues(alpha: .86), size: 17),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: .72),
-                  fontSize: 10,
-                ),
-              ),
-              const SizedBox(height: 3),
-              if (isLoading)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              else
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    amount == null ? '—' : _currencyFormat.format(amount),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1143,6 +1417,10 @@ class _TransactionTile extends StatelessWidget {
         transaction.paymentType ?? (isTransfer ? 'Bank Transfer' : 'Payment');
     final paymentTypeIcon =
         transaction.paymentTypeIcon ?? (isTransfer ? 'bank' : null);
+    final categoryColor = parseHexColor(transaction.categoryColor) ?? color;
+    final paymentTypeColor =
+        parseHexColor(transaction.paymentTypeColor) ??
+        AppTheme.primaryFor(context);
     final categoryTitle = isTransfer
         ? 'Transfer'
         : transaction.category ?? _transactionTypeLabel(transaction.type);
@@ -1198,14 +1476,14 @@ class _TransactionTile extends StatelessWidget {
                               height: iconSize,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: color.withValues(alpha: .14),
+                                color: categoryColor.withValues(alpha: .14),
                                 borderRadius: BorderRadius.circular(13),
                               ),
                               child: Icon(
                                 isTransfer
                                     ? Icons.swap_horiz
                                     : _categoryIcon(transaction.categoryIcon),
-                                color: color,
+                                color: categoryColor,
                                 size: isCompact ? 21 : 23,
                               ),
                             ),
@@ -1299,7 +1577,7 @@ class _TransactionTile extends StatelessWidget {
                                             paymentTypeIcon,
                                             paymentType,
                                           ),
-                                          color: AppTheme.primaryFor(context),
+                                          color: paymentTypeColor,
                                           size: 15,
                                         ),
                                       ),
@@ -1465,6 +1743,9 @@ final _currencyFormat = NumberFormat.currency(
   symbol: '₹',
   decimalDigits: 2,
 );
+
+String _formatCycleDate(DateTime value) =>
+    DateFormat('d MMM yyyy', 'en_IN').format(value.toUtc());
 
 String _transactionTypeLabel(String type) {
   if (type.isEmpty) return 'Transaction';

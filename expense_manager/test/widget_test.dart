@@ -3,6 +3,7 @@ import 'package:expense_manager/screens/all_transactions_screen.dart';
 import 'package:expense_manager/screens/account_details_screen.dart';
 import 'package:expense_manager/screens/dashboard_screen.dart';
 import 'package:expense_manager/services/auth_service.dart';
+import 'package:expense_manager/services/budget_service.dart';
 import 'package:expense_manager/services/dashboard_service.dart';
 import 'package:expense_manager/services/transaction_detail_service.dart';
 import 'package:expense_manager/theme/app_theme.dart';
@@ -265,7 +266,11 @@ void main() {
       date: DateTime(2026, 12, 20),
       description: 'Lunch',
       category: 'Food',
+      categoryIcon: 'food',
+      categoryColor: '#E91E63',
       paymentType: 'UPI',
+      paymentTypeIcon: 'mobile',
+      paymentTypeColor: '#673AB7',
       balanceAfter: 965,
     );
     Widget appShell(Widget child) => AppLayout(
@@ -292,6 +297,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.restaurant_menu)).color,
+      const Color(0xFFE91E63),
+    );
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: find.byTooltip('UPI'),
+              matching: find.byIcon(Icons.smartphone_outlined),
+            ),
+          )
+          .color,
+      const Color(0xFF673AB7),
+    );
     await tester.tap(find.byType(TransactionCard).first);
     await tester.pumpAndSettle();
 
@@ -327,9 +347,11 @@ void main() {
       description: 'Lunch at Zaatar with family after a long afternoon walk',
       category: 'Food & Dining',
       categoryIcon: 'food',
+      categoryColor: '#E91E63',
       subcategory: 'Restaurants and dining out',
       paymentType: 'Credit Card',
       paymentTypeIcon: 'card',
+      paymentTypeColor: '#673AB7',
       balanceAfter: 123456,
     );
 
@@ -355,10 +377,45 @@ void main() {
                 expect(accountId, 'account-1');
                 expect(startDate.isBefore(endDate), isTrue);
                 return const AccountTransactionSummary(
-                  income: 1000,
-                  expenses: 520,
+                  income: 62000,
+                  expenses: 28430,
+                  transferIn: 2000,
+                  transferOut: 3000,
+                  repaymentsReceived: 3200,
+                  creditCardExpenses: 9740,
                 );
               },
+          loadBudgetSnapshot: (loadedAccount, period) async {
+            expect(loadedAccount.id, 'account-1');
+            expect(period.day, 1);
+            return const BudgetSnapshot(
+              monthlyAmount: 5000,
+              categories: [
+                BudgetCategory(
+                  id: 'food',
+                  name: 'Food',
+                  icon: 'food',
+                  color: '#00A090',
+                  amount: 5000,
+                  spent: 2000,
+                  budgetId: 'food-budget',
+                  subcategories: [],
+                ),
+              ],
+            );
+          },
+          loadCreditCardCycleSpending: () async => CreditCardCycleSpending(
+            expenses: [
+              CreditCardCycleExpense(
+                accountId: 'credit-card-1',
+                name: 'Simply Save',
+                cycleStartDate: DateTime.utc(2026, 12, 8),
+                cycleEndDate: DateTime.utc(2027, 1, 7),
+                amount: 450,
+              ),
+            ],
+            warnings: const [],
+          ),
           transactionRepository: _FakeTransactionDetailRepository(),
         ),
       ),
@@ -372,11 +429,21 @@ void main() {
       tester.getSize(find.byTooltip('Back to dashboard')),
       const Size(36, 36),
     );
-    expect(find.text('Recent transactions'), findsOneWidget);
+    expect(find.text('Current balance'), findsOneWidget);
+    expect(find.text('₹1,23,45,67,890.00'), findsOneWidget);
+    expect(find.text('Period Summary'), findsOneWidget);
     expect(find.text('Monthly budget'), findsOneWidget);
-    expect(find.text('Total budget'), findsOneWidget);
     expect(find.text('Spent'), findsOneWidget);
     expect(find.text('Remaining'), findsOneWidget);
+    expect(find.text('Transfer'), findsOneWidget);
+    expect(find.text('Repayments received'), findsOneWidget);
+    expect(find.text('Credit card expenses'), findsOneWidget);
+    expect(find.text('Credit Card Cycle Spending'), findsOneWidget);
+    expect(find.text('Simply Save'), findsOneWidget);
+    expect(find.text('8 Dec 2026 – 7 Jan 2027'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent transactions'), findsOneWidget);
     final quickAddButton = find.byTooltip('Quick add transaction');
     expect(quickAddButton, findsOneWidget);
     final quickAddRect = tester.getRect(quickAddButton);
@@ -396,17 +463,30 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    expect(find.text('₹5,000.00'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 700));
+    await tester.pumpAndSettle();
+    expect(find.text('₹62,000.00'), findsOneWidget);
+    expect(find.text('₹28,430.00'), findsOneWidget);
+    expect(find.text('₹5,000.00'), findsNWidgets(2));
     expect(find.text('₹2,000.00'), findsOneWidget);
     expect(find.text('₹3,000.00'), findsOneWidget);
     expect(
+      tester.widget<Text>(find.text('₹3,200.00')).style?.color,
+      AppTheme.lightRepayment,
+    );
+    expect(
+      tester.widget<Text>(find.text('₹9,740.00')).style?.color,
+      AppTheme.lightCreditCardExpense,
+    );
+    expect(
       find.text(DateFormat('MMMM yyyy', 'en_IN').format(DateTime.now())),
-      findsWidgets,
+      findsOneWidget,
     );
     expect(find.text('Monthly'), findsOneWidget);
     await tester.tap(find.text('Weekly'));
     await tester.pumpAndSettle();
-    expect(find.text('Income this week'), findsOneWidget);
+    expect(find.text('Period Summary'), findsOneWidget);
+    expect(find.text('Income this week'), findsNothing);
     expect(loadedRanges.last.start.weekday, DateTime.monday);
     expect(loadedRanges.last.end.difference(loadedRanges.last.start).inDays, 6);
     await tester.tap(find.text('Yearly'));
@@ -414,11 +494,28 @@ void main() {
     expect(find.text('${DateTime.now().year}'), findsOneWidget);
     await tester.tap(find.text('Monthly'));
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.text('Lunch at Zaatar with family after a long afternoon walk'),
     );
     await tester.ensureVisible(find.byIcon(Icons.restaurant_menu));
     expect(find.byIcon(Icons.restaurant_menu), findsOneWidget);
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.restaurant_menu)).color,
+      const Color(0xFFE91E63),
+    );
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: find.byTooltip('Credit Card'),
+              matching: find.byIcon(Icons.credit_card_outlined),
+            ),
+          )
+          .color,
+      const Color(0xFF673AB7),
+    );
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -453,8 +550,8 @@ void main() {
     await tester.ensureVisible(find.text('Analytics'));
     await tester.tap(find.text('Analytics'));
     expect(selectedSection, 'Reports');
-    await tester.ensureVisible(find.text('Budget'));
-    await tester.tap(find.text('Budget'));
+    await tester.ensureVisible(find.text('Budget').last);
+    await tester.tap(find.text('Budget').last);
     expect(selectedSection, 'Budgets');
     expect(tester.takeException(), isNull);
 
@@ -465,6 +562,16 @@ void main() {
     );
     expect(find.text('Credit Card'), findsNothing);
     expect(find.byTooltip('Credit Card'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 1200));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text('₹3,200.00')).style?.color,
+      AppTheme.repayment,
+    );
+    expect(
+      tester.widget<Text>(find.text('₹9,740.00')).style?.color,
+      AppTheme.creditCardExpense,
+    );
     expect(tester.takeException(), isNull);
   });
 

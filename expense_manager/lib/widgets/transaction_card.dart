@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/color_utils.dart';
 
 class TransactionCard extends StatelessWidget {
   const TransactionCard({
@@ -33,6 +34,10 @@ class TransactionCard extends StatelessWidget {
         transaction.paymentType ?? (isTransfer ? 'Bank Transfer' : 'Payment');
     final paymentTypeIcon =
         transaction.paymentTypeIcon ?? (isTransfer ? 'bank' : null);
+    final categoryColor = parseHexColor(transaction.categoryColor) ?? color;
+    final paymentTypeColor =
+        parseHexColor(transaction.paymentTypeColor) ??
+        AppTheme.primaryFor(context);
     final categoryTitle = isTransfer
         ? 'Transfer'
         : transaction.category ?? _transactionTypeLabel(transaction.type);
@@ -54,14 +59,14 @@ class TransactionCard extends StatelessWidget {
               height: iconSize,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: .14),
+                color: categoryColor.withValues(alpha: .14),
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Icon(
                 isTransfer
                     ? Icons.swap_horiz
                     : _categoryIcon(transaction.categoryIcon),
-                color: color,
+                color: categoryColor,
                 size: isCompact ? 21 : 23,
               ),
             ),
@@ -144,7 +149,7 @@ class TransactionCard extends StatelessWidget {
                         message: paymentType,
                         child: Icon(
                           _paymentIcon(paymentTypeIcon, paymentType),
-                          color: AppTheme.primaryFor(context),
+                          color: paymentTypeColor,
                           size: 15,
                         ),
                       ),
@@ -182,10 +187,7 @@ class TransactionCard extends StatelessWidget {
           if (onTap == null) return content;
           return Material(
             color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              child: content,
-            ),
+            child: InkWell(onTap: onTap, child: content),
           );
         }
 

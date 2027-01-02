@@ -4,19 +4,33 @@ import 'package:material_ui/material_ui.dart';
 import '../services/account_service.dart';
 import '../services/credit_card_service.dart';
 import '../services/dashboard_service.dart';
+import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/compact_back_button.dart';
+import '../widgets/transaction_card.dart';
+import 'all_transactions_screen.dart';
+import 'transaction_detail_screen.dart';
 
 class CreditCardDetailsScreen extends StatefulWidget {
   const CreditCardDetailsScreen({
     required this.account,
     required this.onBack,
+    this.onNavigate,
     this.repository,
+    this.loadTransactions,
+    this.transactionRepository,
+    this.appLayoutBuilder,
     super.key,
   });
 
   final DashboardAccount account;
   final VoidCallback onBack;
+  final ValueChanged<String>? onNavigate;
   final CreditCardRepository? repository;
+  final Future<List<AccountTransaction>> Function(String accountId)?
+  loadTransactions;
+  final TransactionDetailRepository? transactionRepository;
+  final Widget Function(Widget child)? appLayoutBuilder;
 
   @override
   State<CreditCardDetailsScreen> createState() =>
@@ -28,6 +42,7 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
   final _descriptionController = TextEditingController();
   CreditCardSummary? _summary;
   List<CreditCardPayment> _payments = [];
+  List<AccountTransaction>? _transactions;
   List<ManagedAccount> _accounts = [];
   final Map<String, String> _allocationAmounts = {};
   final Map<String, TextEditingController> _allocationControllers = {};
@@ -35,8 +50,10 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
   String? _cardError;
   String? _accountsError;
   String? _actionError;
+  String? _transactionsError;
   String? _success;
   bool _loadingCardData = true;
+  bool _loadingTransactions = true;
   bool _loadingAccounts = true;
   bool _saving = false;
   bool _showAllStatements = false;
@@ -71,6 +88,7 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
     super.initState();
     _loadCardData();
     _loadAccounts();
+    _loadTransactions();
   }
 
   @override
@@ -136,8 +154,34 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
     }
   }
 
+  Future<void> _loadTransactions() async {
+    setState(() {
+      _loadingTransactions = true;
+      _transactionsError = null;
+    });
+    try {
+      final transactions = widget.loadTransactions != null
+          ? await widget.loadTransactions!(widget.account.id)
+          : await DashboardService.instance.loadAccountTransactions(
+              widget.account.id,
+              limit: 1000,
+            );
+      if (!mounted) return;
+      setState(() {
+        _transactions = transactions;
+        _loadingTransactions = false;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _transactionsError = error.toString();
+        _loadingTransactions = false;
+      });
+    }
+  }
+
   Future<void> _refresh() async {
-    await Future.wait([_loadCardData(), _loadAccounts()]);
+    await Future.wait([_loadCardData(), _loadAccounts(), _loadTransactions()]);
   }
 
   Future<void> _recordPayment() async {
@@ -215,7 +259,7 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
         controller.clear();
       }
       setState(() => _success = 'Payment recorded.');
-      await _loadCardData();
+      await Future.wait([_loadCardData(), _loadTransactions()]);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() => _actionError = 'Unable to record card payment. $error');
@@ -233,6 +277,38 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
 
   String _formatDate(DateTime value) =>
       DateFormat('d MMM yyyy', 'en_IN').format(value.toUtc());
+
+  Future<void> _openTransaction(AccountTransaction transaction) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => TransactionDetailScreen(
+          accountId: widget.account.id,
+          transaction: transaction,
+          repository: widget.transactionRepository,
+          appLayoutBuilder: widget.appLayoutBuilder,
+        ),
+      ),
+    );
+    if (updated == true && mounted) {
+      await Future.wait([_loadCardData(), _loadTransactions()]);
+    }
+  }
+
+  Future<void> _openAllTransactions() async {
+    if (widget.onNavigate != null) {
+      widget.onNavigate!('Transactions');
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AllTransactionsScreen(
+          account: widget.account,
+          onBack: () => Navigator.of(context).pop(),
+          appLayoutBuilder: widget.appLayoutBuilder,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -280,6 +356,8 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
             _buildRecentPayments(summary.currency),
             const SizedBox(height: 12),
             _buildPaymentForm(summary.currency),
+            const SizedBox(height: 18),
+            _buildTransactionsSection(),
           ],
         ],
       ),
@@ -290,53 +368,42 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
     final theme = Theme.of(context);
     return Row(
       children: [
-        IconButton(
-          tooltip: 'Back to accounts',
+        CompactBackButton(
           onPressed: widget.onBack,
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Back to accounts',
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            widget.account.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: AppTheme.textPrimaryFor(context),
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ),
         Container(
-          width: 44,
-          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            gradient: AppTheme.violetGradientFor(context),
-            borderRadius: BorderRadius.circular(14),
+            color: AppTheme.primaryFor(context).withValues(alpha: .10),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: AppTheme.primaryFor(context).withValues(alpha: .24),
+            ),
           ),
-          child: const Icon(
-            Icons.credit_card_outlined,
-            color: Colors.white,
-            size: 24,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.account.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                summary == null
-                    ? 'Credit card'
-                    : 'Closes on day ${summary.statementClosingDay}; payment due '
-                          '${summary.paymentDueDays} days later',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppTheme.textSecondaryFor(context),
-                  fontSize: 10,
-                ),
-              ),
-            ],
+          child: Text(
+            'CREDIT CARD',
+            style: TextStyle(
+              color: AppTheme.primaryFor(context),
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
+        const SizedBox(width: 4),
         IconButton(
           tooltip: 'Refresh credit card details',
           onPressed: _loadingCardData ? null : _refresh,
@@ -354,63 +421,184 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
   }
 
   Widget _buildMetricRows(CreditCardSummary summary) {
+    final metrics = [
+      _CreditCardMetric(
+        label: 'Outstanding',
+        value: _formatMoney(summary.outstandingBalance, summary.currency),
+        icon: Icons.credit_card_outlined,
+        color: AppTheme.expenseFor(context),
+        gradient: AppTheme.expenseGradientFor(context),
+      ),
+      _CreditCardMetric(
+        label: 'Available credit',
+        value: _formatMoney(summary.availableCredit, summary.currency),
+        icon: Icons.account_balance_wallet_outlined,
+        color: AppTheme.incomeFor(context),
+        gradient: AppTheme.incomeGradientFor(context),
+      ),
+      _CreditCardMetric(
+        label: 'Credit limit',
+        value: _formatMoney(summary.creditLimit, summary.currency),
+        icon: Icons.credit_card,
+        color: AppTheme.transferFor(context),
+        gradient: AppTheme.cyanGradientFor(context),
+      ),
+      _CreditCardMetric(
+        label: 'Reserved repayments',
+        value: _formatMoney(summary.reservedFunds, summary.currency),
+        icon: Icons.handshake_outlined,
+        color: AppTheme.repaymentFor(context),
+        gradient: AppTheme.repaymentGradientFor(context),
+      ),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        gradient: AppTheme.cardGradientFor(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppTheme.borderHighlightFor(context).withValues(alpha: .6),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradientFor(context),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.bar_chart_rounded,
+                  color: Colors.white,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Card Summary',
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      'Current credit position',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.textSecondaryFor(context),
+                        fontSize: 11,
+                      ),
+                    ),
+                    Text(
+                      'Closes day ${summary.statementClosingDay} · due in '
+                      '${summary.paymentDueDays} days',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.textSecondaryFor(context),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: metrics[0]),
+              const SizedBox(width: 6),
+              Expanded(child: metrics[1]),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(child: metrics[2]),
+              const SizedBox(width: 6),
+              Expanded(child: metrics[3]),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Reserved repayments are earmarked for this card bill and are not '
+            'spendable.',
+            style: TextStyle(
+              color: AppTheme.textSecondaryFor(context),
+              fontSize: 10,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTransactionsSection() {
+    final transactions = List<AccountTransaction>.of(_transactions ?? [])
+      ..sort((left, right) {
+        final leftDate = left.date;
+        final rightDate = right.date;
+        if (leftDate == null || rightDate == null) {
+          if (leftDate == rightDate) return 0;
+          return leftDate == null ? 1 : -1;
+        }
+        return rightDate.compareTo(leftDate);
+      });
+    final recentTransactions = transactions.take(5).toList();
+
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _CreditCardMetric(
-                label: 'Outstanding',
-                value: _formatMoney(
-                  summary.outstandingBalance,
-                  summary.currency,
+        _buildSectionHeading(
+          icon: Icons.history,
+          title: 'Recent transactions',
+          actionLabel: 'Show all',
+          onAction: _openAllTransactions,
+        ),
+        if (_loadingTransactions && _transactions == null)
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_transactionsError != null && _transactions == null)
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: _buildMessage(
+                  'Could not load transactions. $_transactionsError',
+                  isError: true,
                 ),
-                color: AppTheme.expenseFor(context),
-                background: AppTheme.isDark(context)
-                    ? AppTheme.expense.withValues(alpha: .10)
-                    : AppTheme.lightExpense.withValues(alpha: .08),
+              ),
+              TextButton.icon(
+                onPressed: _loadTransactions,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Retry'),
+              ),
+            ],
+          )
+        else if (recentTransactions.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _buildEmptyMessage(
+              'No transactions recorded for this card.',
+            ),
+          )
+        else
+          ...recentTransactions.map(
+            (transaction) => Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: TransactionCard(
+                transaction: transaction,
+                dense: true,
+                onTap: () => _openTransaction(transaction),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _CreditCardMetric(
-                label: 'Available credit',
-                value: _formatMoney(summary.availableCredit, summary.currency),
-                color: AppTheme.incomeFor(context),
-                background: AppTheme.isDark(context)
-                    ? AppTheme.income.withValues(alpha: .10)
-                    : AppTheme.lightIncome.withValues(alpha: .08),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _CreditCardMetric(
-                label: 'Credit limit',
-                value: _formatMoney(summary.creditLimit, summary.currency),
-                color: AppTheme.transferFor(context),
-                background: AppTheme.isDark(context)
-                    ? AppTheme.transfer.withValues(alpha: .10)
-                    : AppTheme.lightTransfer.withValues(alpha: .08),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _CreditCardMetric(
-                label: 'Reserved repayments',
-                value: _formatMoney(summary.reservedFunds, summary.currency),
-                color: AppTheme.warningFor(context),
-                background: AppTheme.isDark(context)
-                    ? AppTheme.warning.withValues(alpha: .10)
-                    : AppTheme.lightWarning.withValues(alpha: .10),
-                note: 'Earmarked for this card bill; not spendable.',
-              ),
-            ),
-          ],
-        ),
+          ),
       ],
     );
   }
@@ -975,64 +1163,55 @@ class _CreditCardMetric extends StatelessWidget {
   const _CreditCardMetric({
     required this.label,
     required this.value,
+    required this.icon,
     required this.color,
-    required this.background,
-    this.note,
+    required this.gradient,
   });
 
   final String label;
   final String value;
+  final IconData icon;
   final Color color;
-  final Color background;
-  final String? note;
+  final Gradient gradient;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(minHeight: 58),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      constraints: const BoxConstraints(minHeight: 70),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
       decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: color.withValues(alpha: .30)),
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: .38)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          Icon(icon, color: color, size: 17),
+          const SizedBox(height: 2),
           Text(
             label.toUpperCase(),
-            maxLines: 1,
+            textAlign: TextAlign.center,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: color,
+              color: AppTheme.textPrimaryFor(context),
               fontSize: 9,
-              fontWeight: FontWeight.w800,
-              letterSpacing: .2,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
             child: Text(
               value,
               style: TextStyle(
                 color: color,
-                fontSize: 16,
+                fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
             ),
           ),
-          if (note != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              note!,
-              style: TextStyle(
-                color: AppTheme.textSecondaryFor(context),
-                fontSize: 9,
-              ),
-            ),
-          ],
         ],
       ),
     );

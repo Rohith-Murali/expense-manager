@@ -16,6 +16,21 @@ class ManagePaymentTypesScreen extends StatefulWidget {
   final String accountName;
   final VoidCallback onBack;
 
+  static Future<void> showAddDialog(
+    BuildContext context, {
+    required String accountId,
+    required String type,
+    required Future<void> Function() onSaved,
+  }) => showDialog<void>(
+    context: context,
+    builder: (context) => _PaymentTypeEditorDialog(
+      accountId: accountId,
+      item: null,
+      type: type,
+      onSaved: onSaved,
+    ),
+  );
+
   @override
   State<ManagePaymentTypesScreen> createState() =>
       _ManagePaymentTypesScreenState();
@@ -362,10 +377,12 @@ class _PaymentTypeEditorDialog extends StatefulWidget {
     required this.accountId,
     required this.item,
     required this.onSaved,
+    this.type = 'expense',
   });
   final String accountId;
   final ManagedPaymentType? item;
   final Future<void> Function() onSaved;
+  final String type;
 
   @override
   State<_PaymentTypeEditorDialog> createState() =>
@@ -387,7 +404,7 @@ class _PaymentTypeEditorDialogState extends State<_PaymentTypeEditorDialog> {
     _descriptionController = TextEditingController(
       text: widget.item?.description ?? '',
     );
-    _type = widget.item?.type ?? 'expense';
+    _type = widget.item?.type ?? widget.type;
     _icon = widget.item?.icon ?? 'card';
     _isDefault = widget.item?.isDefault ?? false;
   }

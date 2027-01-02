@@ -6,6 +6,11 @@ abstract interface class TransactionDetailRepository {
     String transactionId,
   );
 
+  Future<List<Map<String, dynamic>>> loadTransactions(
+    String accountId, {
+    int limit = 1000,
+  });
+
   Future<List<Map<String, dynamic>>> loadCategories(
     String accountId,
     String type,
@@ -51,6 +56,18 @@ class TransactionDetailService implements TransactionDetailRepository {
       '/account/$accountId/transactions/$transactionId',
     );
     return _map(response, 'Transaction details');
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> loadTransactions(
+    String accountId, {
+    int limit = 1000,
+  }) async {
+    final response = await AuthService.instance.getData(
+      '/account/$accountId/transactions',
+      queryParameters: {'limit': '$limit'},
+    );
+    return _mapList(response, 'Transactions');
   }
 
   @override

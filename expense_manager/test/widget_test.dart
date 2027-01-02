@@ -2,8 +2,11 @@ import 'package:expense_manager/screens/auth_screen.dart';
 import 'package:expense_manager/screens/all_transactions_screen.dart';
 import 'package:expense_manager/screens/account_details_screen.dart';
 import 'package:expense_manager/screens/dashboard_screen.dart';
+import 'package:expense_manager/screens/manage_categories_screen.dart';
+import 'package:expense_manager/screens/transaction_detail_screen.dart';
 import 'package:expense_manager/services/auth_service.dart';
 import 'package:expense_manager/services/budget_service.dart';
+import 'package:expense_manager/services/category_service.dart';
 import 'package:expense_manager/services/dashboard_service.dart';
 import 'package:expense_manager/services/transaction_detail_service.dart';
 import 'package:expense_manager/theme/app_theme.dart';
@@ -703,6 +706,91 @@ void main() {
     );
   });
 
+  testWidgets('manage categories adds a subcategory under its category', (
+    tester,
+  ) async {
+    final category = ManagedCategory(
+      id: 'category-1',
+      name: 'Food',
+      type: 'expense',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: ManageCategoriesScreen(
+            accountId: 'account-1',
+            accountName: 'Everyday account',
+            onBack: () {},
+            loadCategories: (_, _) async => [category],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final addButton = find.byTooltip('Add subcategory to Food');
+    expect(addButton, findsOneWidget);
+    expect(tester.getSize(addButton).width, lessThanOrEqualTo(32));
+    expect(tester.getSize(addButton).height, lessThanOrEqualTo(32));
+    await tester.tap(addButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Subcategory'), findsWidgets);
+    expect(find.text('Category: Food'), findsOneWidget);
+  });
+
+  testWidgets('new transaction descriptions suggest and copy prior models', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    final repository = _FakeTransactionDetailRepository()
+      ..suggestionTransactions = [
+        {
+          '_id': 'previous-transaction',
+          'type': 'expense',
+          'date': DateTime(2026, 12, 20).toIso8601String(),
+          'description': 'Coffee with friends',
+          'categoryId': {'_id': 'category-1', 'name': 'Food'},
+          'subcategoryId': {'_id': 'subcategory-1', 'name': 'Restaurant'},
+          'paymentTypeId': {'_id': 'payment-1', 'name': 'UPI'},
+        },
+      ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: TransactionDetailScreen.newTransaction(
+          accountId: 'account-1',
+          repository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final descriptionField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'Enter description',
+    );
+    await tester.enterText(descriptionField, 'coffee');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Coffee with friends'), findsOneWidget);
+    await tester.tap(find.text('Coffee with friends'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Food'), findsOneWidget);
+    expect(find.text('Restaurant'), findsOneWidget);
+    expect(find.text('UPI'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(descriptionField).controller!.text,
+      'Coffee with friends',
+    );
+  });
+
   testWidgets('transaction details open in edit mode with a calculator', (
     tester,
   ) async {
@@ -792,6 +880,37 @@ void main() {
     expect(find.text('Category'), findsWidgets);
     expect(find.text('Subcategory'), findsWidgets);
     expect(find.text('Payment type'), findsWidgets);
+
+    await tester.tap(find.text('Food').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Add category'), findsOneWidget);
+    await tester.tap(find.text('Add category'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Category'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Restaurant'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add subcategory'), findsOneWidget);
+    await tester.tap(find.text('Add subcategory'));
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(FilledButton, 'Add Subcategory'),
+      findsOneWidget,
+    );
+    expect(find.text('Category: Food'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('UPI').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Add payment type'), findsOneWidget);
+    await tester.tap(find.text('Add payment type'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Payment Type'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.calculate_outlined));
     await tester.pumpAndSettle();
@@ -1063,6 +1182,7 @@ class _FakeTransactionDetailRepository implements TransactionDetailRepository {
   Map<String, dynamic>? updatedTransaction;
   String? createdAccountId;
   Map<String, dynamic>? createdTransaction;
+  List<Map<String, dynamic>> suggestionTransactions = [];
   final loadedLookupTypes = <String>[];
 
   @override
@@ -1087,6 +1207,12 @@ class _FakeTransactionDetailRepository implements TransactionDetailRepository {
     'paymentTypeId': {'_id': 'payment-1', 'name': 'UPI', 'icon': 'mobile'},
     'balanceAfter': 957.5,
   };
+
+  @override
+  Future<List<Map<String, dynamic>>> loadTransactions(
+    String accountId, {
+    int limit = 1000,
+  }) async => suggestionTransactions;
 
   @override
   Future<List<Map<String, dynamic>>> loadCategories(

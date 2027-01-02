@@ -149,7 +149,7 @@ class CategoryService {
   ) async {
     await AuthService.instance.postData(
       '/account/$accountId/categories/$categoryId/subcategories',
-      payload,
+      {...payload, 'parentCategoryId': categoryId},
     );
   }
 

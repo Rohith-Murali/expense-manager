@@ -1,6 +1,8 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'manage_categories_screen.dart';
+import 'manage_payment_types_screen.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
@@ -54,6 +56,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   List<Map<String, dynamic>> _subcategories = [];
   List<Map<String, dynamic>> _paymentTypes = [];
   List<Map<String, dynamic>> _accounts = [];
+  List<Map<String, dynamic>> _suggestionTransactions = [];
   DateTime _date = DateTime.now();
   double _amount = 0;
   String _type = 'expense';
@@ -62,10 +65,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   String? _loadError;
   String? _lookupError;
   String? _actionError;
+  String? _suggestionError;
   bool _isLoading = true;
   bool _hasLoadedDetails = false;
   bool _isEditing = false;
   bool _isLoadingLookups = false;
+  bool _isLoadingSuggestions = false;
+  bool _showDescriptionSuggestions = false;
   bool _isSaving = false;
   bool _isDeleting = false;
   bool _isConfirmingDiscard = false;
@@ -164,11 +170,17 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         _originalPaymentTypeId = null;
         _originalCreditCardId = null;
         _originalDestinationAccountId = null;
+        _suggestionTransactions = [];
+        _suggestionError = null;
+        _showDescriptionSuggestions = false;
         _isEditing = true;
         _hasLoadedDetails = true;
         _isLoading = false;
       });
-      await _loadLookups();
+      await Future.wait([
+        _loadLookups(),
+        if (!_isTransfer) _loadDescriptionSuggestions(),
+      ]);
       return;
     }
 
@@ -313,6 +325,124 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     }
   }
 
+  Future<void> _loadDescriptionSuggestions() async {
+    final accountId = _formAccountId;
+    if (accountId == null) return;
+    setState(() {
+      _isLoadingSuggestions = true;
+      _suggestionError = null;
+    });
+    try {
+      final transactions = await _repository.loadTransactions(
+        accountId,
+        limit: 1000,
+      );
+      if (!mounted) return;
+      setState(() => _suggestionTransactions = transactions);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(
+        () =>
+            _suggestionError = 'Could not load transaction suggestions: $error',
+      );
+    } finally {
+      if (mounted) setState(() => _isLoadingSuggestions = false);
+    }
+  }
+
+  List<Map<String, dynamic>> get _matchingDescriptionSuggestions {
+    final query = _descriptionController.text.trim().toLowerCase();
+    if (!widget.isNewTransaction || _isTransfer || query.isEmpty) return [];
+
+    final categoryIds = _categories
+        .map((item) => _entityId(item['_id']))
+        .whereType<String>()
+        .toSet();
+    final paymentTypeIds = _paymentTypes
+        .map((item) => _entityId(item['_id']))
+        .whereType<String>()
+        .toSet();
+    final creditCardIds = _accounts
+        .where((account) => account['type'] == 'CREDIT_CARD')
+        .map((account) => _entityId(account['_id']))
+        .whereType<String>()
+        .toSet();
+    final orderedTransactions = [..._suggestionTransactions]
+      ..sort((first, second) {
+        final firstDate = _parseDate(first['date']) ?? DateTime(1900);
+        final secondDate = _parseDate(second['date']) ?? DateTime(1900);
+        return secondDate.compareTo(firstDate);
+      });
+    final seenDescriptions = <String>{};
+    final suggestions = orderedTransactions.where((candidate) {
+      final description = candidate['description'];
+      final normalizedDescription = description is String
+          ? description.trim().toLowerCase()
+          : '';
+      final categoryId = _entityId(candidate['categoryId']);
+      final paymentTypeId = _entityId(candidate['paymentTypeId']);
+      final creditCardId = _entityId(candidate['creditCardAccountId']);
+      if (candidate['type'] != _type ||
+          !normalizedDescription.contains(query) ||
+          categoryId == null ||
+          !categoryIds.contains(categoryId) ||
+          (paymentTypeId != null && !paymentTypeIds.contains(paymentTypeId)) ||
+          (creditCardId != null && !creditCardIds.contains(creditCardId)) ||
+          (paymentTypeId == null && creditCardId == null) ||
+          !seenDescriptions.add(normalizedDescription)) {
+        return false;
+      }
+      return true;
+    }).toList();
+    return suggestions.take(5).toList();
+  }
+
+  Future<void> _selectDescriptionSuggestion(
+    Map<String, dynamic> suggestion,
+  ) async {
+    final categoryId = _entityId(suggestion['categoryId']);
+    if (categoryId == null) return;
+    final category = _findOptionById(_categories, categoryId);
+    if (category == null) return;
+
+    final subcategorySelection = _entityWithFallback(
+      suggestion['subcategoryId'],
+    );
+    final paymentTypeId = _entityId(suggestion['paymentTypeId']);
+    final creditCardId = _entityId(suggestion['creditCardAccountId']);
+    final paymentType = creditCardId == null
+        ? _findOptionById(_paymentTypes, paymentTypeId)
+        : null;
+    final creditCard = _findOptionById(_accounts, creditCardId);
+
+    setState(() {
+      _descriptionController.text = suggestion['description'] as String;
+      _category = category;
+      _subcategory = subcategorySelection;
+      _paymentType = paymentType;
+      _creditCard = creditCard;
+      _showDescriptionSuggestions = false;
+      _lookupError = null;
+      _actionError = null;
+    });
+
+    try {
+      final accountId = _formAccountId;
+      if (accountId == null) return;
+      final subcategories = await _repository.loadSubcategories(
+        accountId,
+        categoryId,
+      );
+      if (!mounted || _entityId(_category?['_id']) != categoryId) return;
+      setState(() {
+        _subcategories = subcategories;
+        _subcategory = _matchOption(subcategories, subcategorySelection);
+      });
+    } on Exception catch (error) {
+      if (mounted) setState(() => _lookupError = error.toString());
+    }
+  }
+
   Future<void> _selectType(String value) async {
     final nextType = value == 'transfer' ? 'transfer-out' : value;
     if (_isSharedExpense ||
@@ -356,6 +486,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     required String title,
     required List<Map<String, dynamic>> options,
     String? selectedId,
+    String? addLabel,
+    VoidCallback? onAdd,
   }) {
     return showDialog<Map<String, dynamic>>(
       context: context,
@@ -392,7 +524,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   ),
                 ),
                 Expanded(
-                  child: options.isEmpty
+                  child: options.isEmpty && onAdd == null
                       ? Center(
                           child: Text(
                             'No options available.',
@@ -400,7 +532,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                           ),
                         )
                       : ListView.separated(
-                          itemCount: options.length,
+                          itemCount: options.length + (onAdd == null ? 0 : 1),
                           separatorBuilder: (_, _) => Divider(
                             height: 1,
                             color: theme.dividerColor,
@@ -408,7 +540,33 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                             endIndent: 18,
                           ),
                           itemBuilder: (context, index) {
-                            final option = options[index];
+                            if (onAdd != null && index == 0) {
+                              return ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
+                                ),
+                                leading: Icon(
+                                  Icons.add_circle_outline,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                title: Text(
+                                  addLabel!,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                dense: true,
+                                visualDensity: VisualDensity.compact,
+                                onTap: () {
+                                  Navigator.pop(context);
+                                  onAdd();
+                                },
+                              );
+                            }
+                            final optionIndex = index - (onAdd == null ? 0 : 1);
+                            final option = options[optionIndex];
                             final id = option['_selectionId'] is String
                                 ? option['_selectionId'] as String
                                 : _entityId(option['_id']);
@@ -455,8 +613,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       title: 'Select category',
       options: _categories,
       selectedId: _entityId(_category?['_id']),
+      addLabel: 'Add category',
+      onAdd: _addCategory,
     );
     if (option == null || !mounted) return;
+    await _applyCategory(option);
+  }
+
+  Future<void> _applyCategory(Map<String, dynamic> option) async {
+    if (!mounted) return;
     setState(() {
       _category = option;
       _subcategory = null;
@@ -477,15 +642,82 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     }
   }
 
+  Future<void> _addCategory() async {
+    final accountId = _formAccountId;
+    if (accountId == null) return;
+    final existingIds = _categories
+        .map((item) => _entityId(item['_id']))
+        .toSet();
+    Map<String, dynamic>? addedCategory;
+    await ManageCategoriesScreen.showAddCategoryDialog(
+      context,
+      accountId: accountId,
+      type: _type,
+      onSaved: () async {
+        try {
+          final categories = await _repository.loadCategories(accountId, _type);
+          if (!mounted) return;
+          addedCategory = _findNewOption(categories, existingIds);
+          setState(() {
+            _categories = categories;
+            _lookupError = null;
+          });
+        } on Exception catch (error) {
+          if (mounted) setState(() => _lookupError = error.toString());
+        }
+      },
+    );
+    if (addedCategory != null && mounted) {
+      await _applyCategory(addedCategory!);
+    }
+  }
+
   Future<void> _selectSubcategory() async {
     if (_category == null) return;
     final option = await _chooseOption(
       title: 'Select subcategory',
       options: _subcategories,
       selectedId: _entityId(_subcategory?['_id']),
+      addLabel: 'Add subcategory',
+      onAdd: _addSubcategory,
     );
     if (option != null && mounted) {
       setState(() => _subcategory = option);
+    }
+  }
+
+  Future<void> _addSubcategory() async {
+    final accountId = _formAccountId;
+    final categoryId = _entityId(_category?['_id']);
+    if (accountId == null || categoryId == null) return;
+    final existingIds = _subcategories
+        .map((item) => _entityId(item['_id']))
+        .toSet();
+    Map<String, dynamic>? addedSubcategory;
+    await ManageCategoriesScreen.showAddSubcategoryDialog(
+      context,
+      accountId: accountId,
+      categoryId: categoryId,
+      parentCategoryName: _entityName(_category),
+      onSaved: () async {
+        try {
+          final subcategories = await _repository.loadSubcategories(
+            accountId,
+            categoryId,
+          );
+          if (!mounted) return;
+          addedSubcategory = _findNewOption(subcategories, existingIds);
+          setState(() {
+            _subcategories = subcategories;
+            _lookupError = null;
+          });
+        } on Exception catch (error) {
+          if (mounted) setState(() => _lookupError = error.toString());
+        }
+      },
+    );
+    if (addedSubcategory != null && mounted) {
+      setState(() => _subcategory = addedSubcategory);
     }
   }
 
@@ -516,6 +748,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       title: 'Select payment type',
       options: options,
       selectedId: selectedId,
+      addLabel: 'Add payment type',
+      onAdd: _addPaymentType,
     );
     if (option == null || !mounted) return;
     setState(() {
@@ -527,6 +761,42 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         _creditCard = null;
       }
     });
+  }
+
+  Future<void> _addPaymentType() async {
+    final accountId = _formAccountId;
+    if (accountId == null) return;
+    final existingIds = _paymentTypes
+        .map((item) => _entityId(item['_id']))
+        .toSet();
+    Map<String, dynamic>? addedPaymentType;
+    await ManagePaymentTypesScreen.showAddDialog(
+      context,
+      accountId: accountId,
+      type: _type,
+      onSaved: () async {
+        try {
+          final paymentTypes = await _repository.loadPaymentTypes(
+            accountId,
+            _type,
+          );
+          if (!mounted) return;
+          addedPaymentType = _findNewOption(paymentTypes, existingIds);
+          setState(() {
+            _paymentTypes = paymentTypes;
+            _lookupError = null;
+          });
+        } on Exception catch (error) {
+          if (mounted) setState(() => _lookupError = error.toString());
+        }
+      },
+    );
+    if (addedPaymentType != null && mounted) {
+      setState(() {
+        _paymentType = addedPaymentType;
+        _creditCard = null;
+      });
+    }
   }
 
   Future<void> _selectDateTime() async {
@@ -1064,15 +1334,41 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          Text('Description', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _descriptionController,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) => setState(() {}),
-            decoration: _textFieldDecoration(
-              context,
-              hintText: 'Enter description',
+          TapRegion(
+            onTapOutside: (_) {
+              if (_showDescriptionSuggestions) {
+                setState(() => _showDescriptionSuggestions = false);
+              }
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Description',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _descriptionController,
+                  textCapitalization: TextCapitalization.sentences,
+                  onTap: () {
+                    if (!_showDescriptionSuggestions) {
+                      setState(() => _showDescriptionSuggestions = true);
+                    }
+                  },
+                  onChanged: (_) =>
+                      setState(() => _showDescriptionSuggestions = true),
+                  decoration: _textFieldDecoration(
+                    context,
+                    hintText: 'Enter description',
+                  ),
+                ),
+                if (widget.isNewTransaction &&
+                    !_isTransfer &&
+                    _showDescriptionSuggestions &&
+                    _descriptionController.text.trim().isNotEmpty)
+                  _buildDescriptionSuggestions(context),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -1087,6 +1383,156 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             decoration: _textFieldDecoration(context, hintText: 'Add notes...'),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildDescriptionSuggestions(BuildContext context) {
+    final theme = Theme.of(context);
+    final suggestions = _matchingDescriptionSuggestions;
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border.all(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: Text(
+                'Suggested transactions',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (_isLoadingSuggestions)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 10),
+                    Text('Loading suggestions...'),
+                  ],
+                ),
+              )
+            else if (_suggestionError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Text(
+                  'Suggestions are unavailable.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else if (suggestions.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Text(
+                  'No matching transactions',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 260),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: suggestions.length,
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    color: theme.dividerColor,
+                    indent: 12,
+                    endIndent: 12,
+                  ),
+                  itemBuilder: (context, index) {
+                    final suggestion = suggestions[index];
+                    final categoryId = _entityId(suggestion['categoryId']);
+                    final subcategoryId = _entityId(
+                      suggestion['subcategoryId'],
+                    );
+                    final paymentTypeId = _entityId(
+                      suggestion['paymentTypeId'],
+                    );
+                    final creditCardId = _entityId(
+                      suggestion['creditCardAccountId'],
+                    );
+                    final categoryName =
+                        _entityName(_asMap(suggestion['categoryId'])) ??
+                        _entityName(_findOptionById(_categories, categoryId)) ??
+                        'Category';
+                    final subcategoryName =
+                        _entityName(_asMap(suggestion['subcategoryId'])) ??
+                        _entityName(
+                          _findOptionById(_subcategories, subcategoryId),
+                        );
+                    final paymentName =
+                        _entityName(
+                          _asMap(suggestion['creditCardAccountId']),
+                        ) ??
+                        _entityName(_findOptionById(_accounts, creditCardId)) ??
+                        _entityName(_asMap(suggestion['paymentTypeId'])) ??
+                        _entityName(
+                          _findOptionById(_paymentTypes, paymentTypeId),
+                        ) ??
+                        'Payment mode';
+                    final details = [
+                      categoryName,
+                      ?subcategoryName,
+                      paymentName,
+                    ].join(' · ');
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
+                      dense: true,
+                      title: Text(
+                        suggestion['description'] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        details,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      onTap: () => _selectDescriptionSuggestion(suggestion),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1625,6 +2071,28 @@ String? _entityId(Object? value) {
   final map = _asMap(value);
   final id = map?['_id'];
   return id is String && id.isNotEmpty ? id : null;
+}
+
+Map<String, dynamic>? _findOptionById(
+  List<Map<String, dynamic>> options,
+  String? id,
+) {
+  if (id == null) return null;
+  for (final option in options) {
+    if (_entityId(option['_id']) == id) return option;
+  }
+  return null;
+}
+
+Map<String, dynamic>? _findNewOption(
+  List<Map<String, dynamic>> options,
+  Set<String?> existingIds,
+) {
+  for (final option in options) {
+    final id = _entityId(option['_id']);
+    if (id != null && !existingIds.contains(id)) return option;
+  }
+  return null;
 }
 
 String? _entityName(Map<String, dynamic>? value) {

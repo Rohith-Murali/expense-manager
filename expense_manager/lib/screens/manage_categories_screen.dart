@@ -20,6 +20,38 @@ class ManageCategoriesScreen extends StatefulWidget {
   final Future<List<ManagedCategory>> Function(String accountId, String type)?
   loadCategories;
 
+  static Future<void> showAddCategoryDialog(
+    BuildContext context, {
+    required String accountId,
+    required String type,
+    required Future<void> Function() onSaved,
+  }) => showDialog<void>(
+    context: context,
+    builder: (context) => _CategoryEditorDialog(
+      accountId: accountId,
+      type: type,
+      category: null,
+      onSaved: onSaved,
+    ),
+  );
+
+  static Future<void> showAddSubcategoryDialog(
+    BuildContext context, {
+    required String accountId,
+    required String categoryId,
+    String? parentCategoryName,
+    required Future<void> Function() onSaved,
+  }) => showDialog<void>(
+    context: context,
+    builder: (context) => _SubcategoryEditorDialog(
+      accountId: accountId,
+      categoryId: categoryId,
+      parentCategoryName: parentCategoryName,
+      subcategory: null,
+      onSaved: onSaved,
+    ),
+  );
+
   @override
   State<ManageCategoriesScreen> createState() => _ManageCategoriesScreenState();
 }
@@ -220,9 +252,24 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> {
       builder: (context) => _SubcategoryEditorDialog(
         accountId: widget.accountId,
         categoryId: category.id,
+        parentCategoryName: category.name,
         subcategory: subcategory,
         onSaved: () => _load(showLoading: false),
       ),
+    );
+  }
+
+  Future<void> _openAddSubcategory(ManagedCategory category) async {
+    await ManageCategoriesScreen.showAddSubcategoryDialog(
+      context,
+      accountId: widget.accountId,
+      categoryId: category.id,
+      parentCategoryName: category.name,
+      onSaved: () async {
+        if (!mounted) return;
+        setState(() => _expanded.add(category.id));
+        await _load(showLoading: false);
+      },
     );
   }
 
@@ -345,6 +392,7 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> {
                   }),
                   onEdit: () => _openEditor(category),
                   onDelete: () => _deleteCategory(category),
+                  onAddSubcategory: () => _openAddSubcategory(category),
                   onEditSubcategory: (subcategory) =>
                       _openSubcategoryEditor(category, subcategory),
                   onDeleteSubcategory: (subcategory) =>
@@ -516,6 +564,7 @@ class _CategoryCard extends StatelessWidget {
     required this.onToggle,
     required this.onEdit,
     required this.onDelete,
+    required this.onAddSubcategory,
     required this.onEditSubcategory,
     required this.onDeleteSubcategory,
   });
@@ -524,6 +573,7 @@ class _CategoryCard extends StatelessWidget {
   final VoidCallback onToggle;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onAddSubcategory;
   final ValueChanged<ManagedSubcategory> onEditSubcategory;
   final ValueChanged<ManagedSubcategory> onDeleteSubcategory;
 
@@ -565,6 +615,21 @@ class _CategoryCard extends StatelessWidget {
                 Icon(
                   expanded ? Icons.expand_less : Icons.expand_more,
                   size: 21,
+                ),
+                IconButton(
+                  onPressed: onAddSubcategory,
+                  tooltip: 'Add subcategory to ${category.name}',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 32,
+                    height: 32,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.add,
+                    color: AppTheme.primaryFor(context),
+                    size: 18,
+                  ),
                 ),
                 IconButton(
                   onPressed: onEdit,
@@ -831,11 +896,13 @@ class _SubcategoryEditorDialog extends StatefulWidget {
     required this.categoryId,
     required this.subcategory,
     required this.onSaved,
+    this.parentCategoryName,
   });
   final String accountId;
   final String categoryId;
-  final ManagedSubcategory subcategory;
+  final ManagedSubcategory? subcategory;
   final Future<void> Function() onSaved;
+  final String? parentCategoryName;
 
   @override
   State<_SubcategoryEditorDialog> createState() =>
@@ -850,8 +917,10 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.subcategory.name);
-    _icon = widget.subcategory.icon;
+    _nameController = TextEditingController(
+      text: widget.subcategory?.name ?? '',
+    );
+    _icon = widget.subcategory?.icon ?? 'coffee';
   }
 
   @override
@@ -865,17 +934,25 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
     if (name.isEmpty) return;
     setState(() => _isSaving = true);
     try {
-      await CategoryService.instance.updateSubcategory(
-        widget.accountId,
-        widget.categoryId,
-        widget.subcategory.id,
-        {
-          'name': name,
-          'icon': _icon,
-          'color': widget.subcategory.color,
-          'isActive': true,
-        },
-      );
+      final payload = {
+        'name': name,
+        'icon': _icon,
+        'color': widget.subcategory?.color ?? '#00BFA6',
+      };
+      if (widget.subcategory == null) {
+        await CategoryService.instance.createSubcategory(
+          widget.accountId,
+          widget.categoryId,
+          payload,
+        );
+      } else {
+        await CategoryService.instance.updateSubcategory(
+          widget.accountId,
+          widget.categoryId,
+          widget.subcategory!.id,
+          {...payload, 'isActive': true},
+        );
+      }
       if (!mounted) return;
       Navigator.pop(context);
       await widget.onSaved();
@@ -902,7 +979,9 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
               children: [
                 Expanded(
                   child: Text(
-                    'Edit Subcategory',
+                    widget.subcategory == null
+                        ? 'Add Subcategory'
+                        : 'Edit Subcategory',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -912,6 +991,13 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
                 ),
               ],
             ),
+            if (widget.parentCategoryName != null) ...[
+              Text(
+                'Category: ${widget.parentCategoryName}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+            ],
             Text(
               'Subcategory Name *',
               style: Theme.of(context).textTheme.labelLarge,
@@ -963,7 +1049,11 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
                               color: Colors.white,
                             ),
                           )
-                        : const Text('Save Subcategory'),
+                        : Text(
+                            widget.subcategory == null
+                                ? 'Add Subcategory'
+                                : 'Save Subcategory',
+                          ),
                   ),
                 ),
               ],

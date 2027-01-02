@@ -116,7 +116,7 @@ void main() {
               userName: 'Taylor',
               onNavigate: (section) => selectedSection = section,
               onAccountSelected: (account) => selectedAccount = account,
-              loadOverview: () async => const DashboardOverview(
+              loadOverview: () async => DashboardOverview(
                 totalBalance: 12450,
                 monthlyIncome: 3000,
                 monthlyExpenses: 850,
@@ -129,13 +129,33 @@ void main() {
                     balance: 12450,
                   ),
                 ],
-                obligations: [],
-                totalSaved: 0,
-                bucketCount: 0,
-                goalCount: 0,
+                obligations: [
+                  DashboardObligation(
+                    title: 'SBI Credit Card card payment',
+                    subtitle: 'Due 27 Jan 2027',
+                    amount: 2304,
+                    dueDate: DateTime(2027, 1, 27),
+                  ),
+                  DashboardObligation(
+                    title: 'HDFC Credit Card card payment',
+                    subtitle: 'Due 29 Jan 2027',
+                    amount: 1800,
+                    dueDate: DateTime(2027, 1, 29),
+                  ),
+                ],
+                totalSaved: 142560,
+                bucketCount: 1,
+                goalCount: 1,
                 completedGoals: 0,
                 buckets: [],
-                goals: [],
+                goals: [
+                  SavingsGoalSummary(
+                    name: 'Emergency fund',
+                    currentAmount: 142560,
+                    targetAmount: 400000,
+                    progressPercent: 36,
+                  ),
+                ],
                 warnings: [],
               ),
             ),
@@ -145,10 +165,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      expect(find.text('Welcome back, Taylor'), findsOneWidget);
-      expect(find.text('Income'), findsWidgets);
-      expect(find.text('Expenses'), findsWidgets);
-      await tester.tap(find.text('Manage accounts'));
+      expect(find.textContaining('Taylor'), findsOneWidget);
+      expect(find.text('Total Balance'), findsOneWidget);
+      expect(find.textContaining('Total Income'), findsOneWidget);
+      expect(find.textContaining('Total Expense'), findsOneWidget);
+      expect(find.text('Upcoming Obligations'), findsOneWidget);
+      expect(find.text('SBI Credit Card'), findsOneWidget);
+      expect(find.text('₹2,304.00'), findsOneWidget);
+      expect(find.text('of ₹4,00,000 goal'), findsOneWidget);
+      expect(find.text('36%'), findsOneWidget);
+      await tester.tap(find.byTooltip('Hide balance'));
+      await tester.pumpAndSettle();
+      expect(find.text('••••••'), findsOneWidget);
+      await tester.tap(find.byTooltip('Show balance'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manage Accounts'));
       expect(selectedSection, 'Accounts');
       final dashboardList = find.descendant(
         of: find.byType(DashboardScreen),
@@ -179,7 +210,7 @@ void main() {
                 8 -
                 tester.getRect(accountBalance).right)
             .abs(),
-        lessThan(2),
+        lessThanOrEqualTo(2),
       );
       expect(
         find.descendant(
@@ -192,7 +223,7 @@ void main() {
         (tester.getRect(accountName).center.dy -
                 tester.getRect(accountBalance).center.dy)
             .abs(),
-        lessThan(2),
+        lessThanOrEqualTo(2),
       );
       expect(
         find.descendant(

@@ -1,9 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/icons/app_icons.dart';
+import '../models/account_type.dart';
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
 
@@ -29,6 +28,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   DashboardOverview? _overview;
   String? _error;
   bool _isLoading = true;
+  bool _isBalanceVisible = true;
 
   @override
   void initState() {
@@ -95,33 +95,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             children: [
               _Welcome(name: widget.userName),
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
               _BalanceCard(
                 data: data,
-                onManage: () => widget.onNavigate('Accounts'),
+                isVisible: _isBalanceVisible,
+                onVisibilityChanged: () {
+                  setState(() => _isBalanceVisible = !_isBalanceVisible);
+                },
               ),
-              const SizedBox(height: 20),
-              _SectionTitle(
-                title: 'This month',
-                trailing: DateFormat('MMM yyyy').format(DateTime.now()),
+              const SizedBox(height: 18),
+              _ObligationsSection(
+                obligations: data.obligations,
+                onViewAll: () => widget.onNavigate('Repayments'),
               ),
-              const SizedBox(height: 10),
-              _MonthSummary(data: data),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
+              _SavingsProgressCard(
+                data: data,
+                onViewDetails: () => widget.onNavigate('Savings'),
+              ),
+              const SizedBox(height: 18),
               _AccountsSection(
                 accounts: data.accounts,
                 onOpen: () => widget.onNavigate('Accounts'),
                 onAccountSelected: widget.onAccountSelected,
-              ),
-              const SizedBox(height: 22),
-              _MonthlyOverview(
-                data: data,
-                onDetails: () => widget.onNavigate('Expenses'),
-              ),
-              const SizedBox(height: 16),
-              _SavingsCard(
-                data: data,
-                onManage: () => widget.onNavigate('Savings'),
               ),
               if (_error != null || data.warnings.isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -691,6 +687,71 @@ class _ObligationRow extends StatelessWidget {
   }
 }
 
+class _UpcomingObligationRow extends StatelessWidget {
+  const _UpcomingObligationRow({required this.obligation});
+
+  final DashboardObligation obligation;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCardPayment = obligation.title.toLowerCase().contains('card');
+    final title = obligation.title.replaceFirst(
+      RegExp(r'\s+card payment$', caseSensitive: false),
+      '',
+    );
+    final subtitle = obligation.dueDate == null
+        ? obligation.subtitle
+        : 'Due on ${DateFormat('d MMM yyyy').format(obligation.dueDate!)}';
+    final color = isCardPayment
+        ? AppTheme.chartViolet
+        : AppTheme.primaryFor(context);
+
+    return Row(
+      children: [
+        _IconBox(
+          icon: isCardPayment ? Icons.credit_card_outlined : Icons.repeat,
+          color: color,
+          size: 38,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _text(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: _secondary(context), fontSize: 10),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          _rupeesWithPaise(obligation.amount),
+          style: TextStyle(
+            color: AppTheme.expenseFor(context),
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _QuickAction extends StatelessWidget {
   const _QuickAction({
     required this.label,
@@ -747,80 +808,148 @@ class _Welcome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final greeting = switch (now.hour) {
+      < 12 => 'Good Morning',
+      < 17 => 'Good Afternoon',
+      _ => 'Good Evening',
+    };
+    final nameLabel = name.trim().isEmpty ? 'there' : name.trim();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'YOUR FINANCIAL SNAPSHOT',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppTheme.primaryFor(context),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.15,
+        SizedBox(
+          height: 112,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _DashboardLandscapePainter(
+                    isDark: AppTheme.isDark(context),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                color: _surface(context),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: _border(context)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.calendar_today_outlined,
-                    color: _muted(context),
-                    size: 12,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    DateFormat('EEE, d MMM').format(DateTime.now()),
-                    style: TextStyle(
-                      color: _secondary(context),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
+                  Text.rich(
+                    TextSpan(
+                      text: '$greeting, ',
+                      style: TextStyle(
+                        color: _text(context),
+                        fontSize: 20,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: '$nameLabel! ',
+                          style: TextStyle(color: AppTheme.primaryFor(context)),
+                        ),
+                        const TextSpan(text: '👋'),
+                      ],
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Here’s your financial overview',
+                    style: TextStyle(color: _secondary(context), fontSize: 13),
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_today_outlined,
+                        color: _text(context),
+                        size: 16,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        DateFormat('EEE, d MMM yyyy').format(now),
+                        style: TextStyle(
+                          color: _secondary(context),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Text.rich(
-          TextSpan(
-            text: 'Welcome back, ',
-            style: TextStyle(
-              color: _text(context),
-              fontSize: 24,
-              height: 1.2,
-              fontWeight: FontWeight.w800,
-            ),
-            children: [
-              TextSpan(
-                text: name.isEmpty ? 'there' : name,
-                style: TextStyle(color: AppTheme.primaryFor(context)),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Here’s your money at a glance.',
-          style: TextStyle(color: _secondary(context), fontSize: 13),
-        ),
       ],
     );
   }
+}
+
+class _DashboardLandscapePainter extends CustomPainter {
+  const _DashboardLandscapePainter({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sunColor = isDark
+        ? AppTheme.primaryBright.withValues(alpha: .3)
+        : AppTheme.chartYellow.withValues(alpha: .22);
+    canvas.drawCircle(
+      Offset(size.width * .84, size.height * .34),
+      19,
+      Paint()..color = sunColor,
+    );
+
+    final backHill = Path()
+      ..moveTo(size.width * .35, size.height)
+      ..quadraticBezierTo(
+        size.width * .61,
+        size.height * .52,
+        size.width * .81,
+        size.height * .77,
+      )
+      ..quadraticBezierTo(
+        size.width * .91,
+        size.height * .94,
+        size.width,
+        size.height * .55,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+    final frontHill = Path()
+      ..moveTo(size.width * .58, size.height)
+      ..quadraticBezierTo(
+        size.width * .78,
+        size.height * .65,
+        size.width,
+        size.height * .82,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+
+    canvas
+      ..drawPath(
+        backHill,
+        Paint()
+          ..color = isDark
+              ? AppTheme.tealDeep.withValues(alpha: .24)
+              : AppTheme.primary.withValues(alpha: .12),
+      )
+      ..drawPath(
+        frontHill,
+        Paint()
+          ..color = isDark
+              ? AppTheme.backgroundTertiary.withValues(alpha: .62)
+              : AppTheme.primaryDark.withValues(alpha: .09),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_DashboardLandscapePainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }
 
 // ============================================================
@@ -828,111 +957,396 @@ class _Welcome extends StatelessWidget {
 // ============================================================
 
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({required this.data, required this.onManage});
+  const _BalanceCard({
+    required this.data,
+    required this.isVisible,
+    required this.onVisibilityChanged,
+  });
 
   final DashboardOverview data;
-  final VoidCallback onManage;
+  final bool isVisible;
+  final VoidCallback onVisibilityChanged;
 
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: AppTheme.balanceGradientFor(context),
-        borderRadius: BorderRadius.circular(22),
+        gradient: AppTheme.cardGradientFor(context),
+        borderRadius: BorderRadius.circular(19),
         border: Border.all(
           color: isDark
-              ? AppTheme.primaryBright.withValues(alpha: .75)
-              : AppTheme.primaryDark.withValues(alpha: .35),
+              ? AppTheme.borderHighlight.withValues(alpha: .6)
+              : AppTheme.lightBorderHighlight,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primary.withValues(alpha: isDark ? .16 : .12),
-            blurRadius: isDark ? 22 : 18,
-            offset: const Offset(0, 7),
+            color: AppTheme.primary.withValues(alpha: isDark ? .08 : .05),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Stack(
+      child: Column(
         children: [
-          Positioned(
-            right: -25,
-            top: -25,
-            child: _WaveDecoration(
-              color: Colors.white.withValues(alpha: isDark ? .12 : .10),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          Row(
             children: [
-              Row(
-                children: [
-                  _IconBox(
-                    icon: Icons.account_balance_wallet_outlined,
-                    color: Colors.white,
-                    size: 62,
-                    background: Colors.white.withValues(alpha: .16),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Current balance',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: .82),
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            _rupees(data.totalBalance),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Across ${data.accounts.length} '
-                          '${data.accounts.length == 1 ? 'account' : 'accounts'}',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: .82),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              _IconBox(
+                icon: Icons.account_balance_wallet_outlined,
+                color: AppTheme.primaryFor(context),
+                size: 48,
               ),
-              const SizedBox(height: 20),
-              OutlinedButton.icon(
-                onPressed: onManage,
-                icon: const Icon(Icons.layers_outlined, size: 19),
-                label: const Text('Manage accounts'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: Colors.white.withValues(alpha: .65)),
-                  backgroundColor: Colors.white.withValues(alpha: .10),
-                  minimumSize: const Size.fromHeight(46),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total Balance',
+                      style: TextStyle(
+                        color: _secondary(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        isVisible ? _rupees(data.totalBalance) : '••••••',
+                        style: TextStyle(
+                          color: _text(context),
+                          fontSize: 25,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: isVisible ? 'Hide balance' : 'Show balance',
+                onPressed: onVisibilityChanged,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  isVisible
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: _text(context),
+                  size: 21,
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Divider(height: 1, color: _border(context)),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: _DashboardMonthMetric(
+                  icon: Icons.south_west,
+                  label: 'Total Income',
+                  amount: data.monthlyIncome,
+                  color: AppTheme.incomeFor(context),
+                ),
+              ),
+              Container(width: 1, height: 58, color: _border(context)),
+              Expanded(
+                child: _DashboardMonthMetric(
+                  icon: Icons.north_east,
+                  label: 'Total Expense',
+                  amount: data.monthlyExpenses,
+                  color: AppTheme.expenseFor(context),
                 ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DashboardMonthMetric extends StatelessWidget {
+  const _DashboardMonthMetric({
+    required this.icon,
+    required this.label,
+    required this.amount,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final double amount;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+        children: [
+          _IconBox(icon: icon, color: color, size: 34),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$label\nThis Month',
+                  style: TextStyle(
+                    color: _secondary(context),
+                    fontSize: 10,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _rupeesWithPaise(amount),
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ObligationsSection extends StatelessWidget {
+  const _ObligationsSection({
+    required this.obligations,
+    required this.onViewAll,
+  });
+
+  final List<DashboardObligation> obligations;
+  final VoidCallback onViewAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final upcoming = obligations.take(2).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _DashboardSectionHeading(
+          icon: Icons.calendar_month_outlined,
+          title: 'Upcoming Obligations',
+          action: 'View All',
+          onAction: onViewAll,
+        ),
+        const SizedBox(height: 9),
+        _CardSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          child: upcoming.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  child: Text(
+                    'No upcoming obligations.',
+                    style: TextStyle(color: _secondary(context), fontSize: 12),
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (var index = 0; index < upcoming.length; index++) ...[
+                      if (index > 0)
+                        Divider(height: 1, color: _border(context)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: _UpcomingObligationRow(
+                          obligation: upcoming[index],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SavingsProgressCard extends StatelessWidget {
+  const _SavingsProgressCard({required this.data, required this.onViewDetails});
+
+  final DashboardOverview data;
+  final VoidCallback onViewDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = data.goals.fold<double>(
+      0,
+      (total, goal) => total + goal.targetAmount,
+    );
+    final progress = target > 0
+        ? (data.totalSaved / target).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    final percent = (progress * 100).round();
+    final isDark = AppTheme.isDark(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _DashboardSectionHeading(
+          icon: Icons.track_changes,
+          title: 'Savings',
+          action: 'View Details',
+          onAction: onViewDetails,
+        ),
+        const SizedBox(height: 9),
+        _CardSurface(
+          gradient: AppTheme.savingsGradientFor(context),
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              _IconBox(
+                icon: Icons.track_changes,
+                color: AppTheme.primaryFor(context),
+                size: 48,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _rupees(data.totalSaved),
+                              style: TextStyle(
+                                color: _text(context),
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (target > 0) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryFor(context)
+                                  .withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '$percent%',
+                              style: TextStyle(
+                                color: isDark
+                                    ? AppTheme.primaryBright
+                                    : AppTheme.primaryDark,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      target > 0
+                          ? 'of ${_rupees(target)} goal${data.goals.length == 1 ? '' : 's'}'
+                          : 'Start a savings goal to track progress',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _secondary(context),
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 9,
+                        backgroundColor: isDark
+                            ? AppTheme.darkProgressTrack
+                            : AppTheme.lightProgressTrack,
+                        color: AppTheme.primaryFor(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DashboardSectionHeading extends StatelessWidget {
+  const _DashboardSectionHeading({
+    required this.icon,
+    required this.title,
+    required this.action,
+    required this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: AppTheme.primaryFor(context), size: 21),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              color: _text(context),
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: onAction,
+          style: TextButton.styleFrom(
+            foregroundColor: AppTheme.primaryFor(context),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(action, style: const TextStyle(fontSize: 11)),
+              const SizedBox(width: 2),
+              const Icon(Icons.chevron_right, size: 17),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -957,12 +1371,13 @@ class _AccountsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(
-          title: 'My Accounts',
-          trailing:
-              '${accounts.length} ${accounts.length == 1 ? 'account' : 'accounts'}',
+        _DashboardSectionHeading(
+          icon: Icons.layers_outlined,
+          title: 'Accounts',
+          action: 'Manage Accounts',
+          onAction: onOpen,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 9),
         if (accounts.isEmpty)
           _CardSurface(
             child: Row(
@@ -1020,46 +1435,39 @@ class _AccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-    final accent = AppTheme.primaryFor(context);
+    final accent = _accountColor(account.color, AppTheme.primaryFor(context));
 
     return Material(
       color: _surface(context),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? const [AppTheme.cardElevated, AppTheme.cardSecondary]
-                  : const [AppTheme.lightCard, AppTheme.lightCardSecondary],
-            ),
-            borderRadius: BorderRadius.circular(18),
+            gradient: AppTheme.cardGradientFor(context),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: _border(context)),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: _border(context).withValues(alpha: .28),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
           ),
           child: Row(
             children: [
+              Container(
+                width: 5,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: accent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(width: 6),
               _IconBox(
                 icon: AppIcons.iconData(account.icon),
-                color: _accountColor(account.color, accent),
-                size: 36,
+                color: accent,
+                size: 42,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1074,13 +1482,13 @@ class _AccountCard extends StatelessWidget {
                             style: TextStyle(
                               color: _text(context),
                               fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                              fontSize: 13,
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         SizedBox(
-                          width: 112,
+                          width: 108,
                           child: Align(
                             alignment: Alignment.centerRight,
                             child: FittedBox(
@@ -1088,9 +1496,11 @@ class _AccountCard extends StatelessWidget {
                               child: Text(
                                 _rupees(account.balance),
                                 style: TextStyle(
-                                  color: _text(context),
+                                  color: account.balance < 0
+                                      ? AppTheme.expenseFor(context)
+                                      : AppTheme.incomeFor(context),
                                   fontWeight: FontWeight.w800,
-                                  fontSize: 15,
+                                  fontSize: 14,
                                 ),
                               ),
                             ),
@@ -1098,25 +1508,14 @@ class _AccountCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: .10),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        _accountTypeLabel(account.type),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _accountTypeLabel(account.type),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _secondary(context),
+                        fontSize: 11,
                       ),
                     ),
                   ],
@@ -1131,461 +1530,23 @@ class _AccountCard extends StatelessWidget {
 }
 
 String _accountTypeLabel(String type) {
-  return type
-      .toLowerCase()
-      .split('_')
-      .map(
-        (part) => part.isEmpty
-            ? part
-            : '${part[0].toUpperCase()}${part.substring(1)}',
-      )
-      .join(' ');
+  return switch (type) {
+    'BANK' => 'Bank Account',
+    'CREDIT_CARD' => 'Credit Card',
+    'CARD' => 'Card',
+    'CASH' => 'Cash Account',
+    'SAVINGS' => 'Savings Account',
+    'RESERVE' => 'Reserve Account',
+    'INVESTMENTS' => 'Investment Account',
+    'WALLET' => 'Wallet',
+    _ => AccountType.fromCode(type).label,
+  };
 }
 
 Color _accountColor(String value, Color fallback) {
   final normalized = value.replaceFirst('#', '');
   final parsed = int.tryParse(normalized, radix: 16);
   return parsed == null ? fallback : Color(0xFF000000 | parsed);
-}
-
-// ============================================================
-// MONTH SUMMARY
-// ============================================================
-
-class _MonthSummary extends StatelessWidget {
-  const _MonthSummary({required this.data});
-
-  final DashboardOverview data;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _SummaryCard(
-            title: 'Income',
-            amount: data.monthlyIncome,
-            icon: Icons.south_west,
-            color: AppTheme.incomeFor(context),
-            gradient: AppTheme.incomeGradientFor(context),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _SummaryCard(
-            title: 'Expenses',
-            amount: data.monthlyExpenses,
-            icon: Icons.north_east,
-            color: AppTheme.expenseFor(context),
-            gradient: AppTheme.expenseGradientFor(context),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({
-    required this.title,
-    required this.amount,
-    required this.icon,
-    required this.color,
-    required this.gradient,
-  });
-
-  final String title;
-  final double amount;
-  final IconData icon;
-  final Color color;
-  final Gradient gradient;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 14),
-      decoration: BoxDecoration(
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: isDark ? .65 : .30)),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: color.withValues(alpha: .08),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-      ),
-      child: Row(
-        children: [
-          _IconBox(icon: icon, color: color, size: 38),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: isDark
-                        ? AppTheme.textSecondary
-                        : AppTheme.lightTextSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _rupees(amount),
-                    style: TextStyle(
-                      color: isDark
-                          ? AppTheme.textPrimary
-                          : AppTheme.lightTextPrimary,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================
-// MONTHLY OVERVIEW
-// ============================================================
-
-class _MonthlyOverview extends StatelessWidget {
-  const _MonthlyOverview({required this.data, required this.onDetails});
-
-  final DashboardOverview data;
-  final VoidCallback onDetails;
-
-  @override
-  Widget build(BuildContext context) {
-    final ratio = data.monthlyBudget <= 0
-        ? 0.0
-        : (data.monthlyExpenses / data.monthlyBudget)
-              .clamp(0.0, 1.0)
-              .toDouble();
-
-    final percent = data.monthlyBudget <= 0
-        ? 0
-        : (data.monthlyExpenses / data.monthlyBudget * 100).round();
-
-    final remaining = math
-        .max(0, data.monthlyBudget - data.monthlyExpenses)
-        .toDouble();
-
-    final isDark = AppTheme.isDark(context);
-
-    return _CardSurface(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          _SectionTitle(
-            title: 'Monthly Overview',
-            action: 'Details',
-            onAction: onDetails,
-          ),
-          const SizedBox(height: 20),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final chartSize = constraints.maxWidth < 350 ? 112.0 : 132.0;
-
-              final chart = SizedBox(
-                width: chartSize,
-                height: chartSize,
-                child: CustomPaint(
-                  painter: _DonutPainter(
-                    progress: ratio,
-                    color: AppTheme.primaryFor(context),
-                    track: isDark ? AppTheme.border : AppTheme.lightBorder,
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          data.monthlyBudget > 0 ? '$percent%' : '—',
-                          style: TextStyle(
-                            color: _text(context),
-                            fontSize: 25,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          data.monthlyBudget > 0 ? 'Spent' : 'No budget',
-                          style: TextStyle(
-                            color: _secondary(context),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-
-              final rows = Column(
-                children: [
-                  _BreakdownRow(
-                    label: 'Income',
-                    amount: data.monthlyIncome,
-                    color: AppTheme.incomeFor(context),
-                  ),
-                  _BreakdownRow(
-                    label: 'Expenses',
-                    amount: data.monthlyExpenses,
-                    color: AppTheme.expenseFor(context),
-                  ),
-                  _BreakdownRow(
-                    label: 'Remaining',
-                    amount: remaining,
-                    color: AppTheme.primaryFor(context),
-                    showDivider: false,
-                  ),
-                ],
-              );
-
-              return Row(
-                children: [
-                  Expanded(flex: 4, child: Center(child: chart)),
-                  Container(width: 1, height: 120, color: _border(context)),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 6, child: rows),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BreakdownRow extends StatelessWidget {
-  const _BreakdownRow({
-    required this.label,
-    required this.amount,
-    required this.color,
-    this.showDivider = true,
-  });
-
-  final String label;
-  final double amount;
-  final Color color;
-  final bool showDivider;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      decoration: BoxDecoration(
-        border: showDivider
-            ? Border(bottom: BorderSide(color: _border(context)))
-            : null,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(color: _secondary(context), fontSize: 12),
-            ),
-          ),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                _rupees(amount),
-                style: TextStyle(
-                  color: _text(context),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================
-// SAVINGS AND GOALS
-// ============================================================
-
-class _SavingsCard extends StatelessWidget {
-  const _SavingsCard({required this.data, required this.onManage});
-
-  final DashboardOverview data;
-  final VoidCallback onManage;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-
-    final metrics = [
-      _SavingsMetric(
-        icon: Icons.savings_outlined,
-        label: 'Total saved',
-        value: _rupees(data.totalSaved),
-      ),
-      _SavingsMetric(
-        icon: Icons.layers_outlined,
-        label: 'Buckets',
-        value: '${data.bucketCount}',
-      ),
-      _SavingsMetric(
-        icon: Icons.track_changes,
-        label: 'Active goals',
-        value: '${data.goalCount}',
-      ),
-      _SavingsMetric(
-        icon: Icons.check_circle_outline,
-        label: 'Completed',
-        value: '${data.completedGoals}',
-      ),
-    ];
-
-    return _CardSurface(
-      gradient: AppTheme.savingsGradientFor(context),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              _IconBox(
-                icon: Icons.savings_outlined,
-                color: isDark ? AppTheme.primaryBright : AppTheme.primaryDark,
-                size: 46,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Savings & Goals',
-                      style: TextStyle(
-                        color: _text(context),
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Your savings progress at a glance.',
-                      style: TextStyle(
-                        color: _secondary(context),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onManage,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  Icons.arrow_forward,
-                  color: AppTheme.primaryFor(context),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const spacing = 10.0;
-              final itemWidth = (constraints.maxWidth - spacing) / 2;
-
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: [
-                  for (final metric in metrics)
-                    SizedBox(width: itemWidth, child: metric),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SavingsMetric extends StatelessWidget {
-  const _SavingsMetric({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark
-            ? AppTheme.cardElevated.withValues(alpha: .65)
-            : AppTheme.lightCard.withValues(alpha: .78),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: _border(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: AppTheme.primaryFor(context), size: 23),
-          const SizedBox(height: 10),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: _secondary(context), fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: TextStyle(
-                color: _text(context),
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 // ============================================================
@@ -1630,17 +1591,10 @@ class _CardSurface extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.title,
-    this.trailing,
-    this.action,
-    this.onAction,
-  });
+  const _SectionTitle({required this.title, this.trailing});
 
   final String title;
   final String? trailing;
-  final String? action;
-  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1656,24 +1610,6 @@ class _SectionTitle extends StatelessWidget {
             ),
           ),
         ),
-        if (action != null)
-          TextButton(
-            onPressed: onAction,
-            style: TextButton.styleFrom(
-              foregroundColor: AppTheme.primaryFor(context),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(action!, style: const TextStyle(fontSize: 12)),
-                const SizedBox(width: 4),
-                const Icon(Icons.arrow_forward, size: 15),
-              ],
-            ),
-          ),
         if (trailing != null)
           Text(
             trailing!,
@@ -1685,17 +1621,11 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _IconBox extends StatelessWidget {
-  const _IconBox({
-    required this.icon,
-    required this.color,
-    this.size = 48,
-    this.background,
-  });
+  const _IconBox({required this.icon, required this.color, this.size = 48});
 
   final IconData icon;
   final Color color;
   final double size;
-  final Color? background;
 
   @override
   Widget build(BuildContext context) {
@@ -1704,120 +1634,12 @@ class _IconBox extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: background ?? color.withValues(alpha: .13),
+        color: color.withValues(alpha: .13),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: color.withValues(alpha: .12)),
       ),
       child: Icon(icon, color: color, size: size * .52),
     );
-  }
-}
-
-// ============================================================
-// DECORATIONS
-// ============================================================
-
-class _WaveDecoration extends StatelessWidget {
-  const _WaveDecoration({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: const Size(250, 100),
-      painter: _WavePainter(color),
-    );
-  }
-}
-
-class _WavePainter extends CustomPainter {
-  const _WavePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(0, size.height * .72)
-      ..cubicTo(
-        size.width * .25,
-        size.height * .3,
-        size.width * .4,
-        size.height * .95,
-        size.width * .65,
-        size.height * .45,
-      )
-      ..cubicTo(
-        size.width * .82,
-        size.height * .08,
-        size.width * .92,
-        size.height * .45,
-        size.width,
-        size.height * .2,
-      )
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter oldDelegate) {
-    return oldDelegate.color != color;
-  }
-}
-
-// ============================================================
-// DONUT CHART
-// ============================================================
-
-class _DonutPainter extends CustomPainter {
-  const _DonutPainter({
-    required this.progress,
-    required this.color,
-    required this.track,
-  });
-
-  final double progress;
-  final Color color;
-  final Color track;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = math.min(size.width, size.height) / 2 - 10;
-
-    final trackPaint = Paint()
-      ..color = track
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 13;
-
-    final progressPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 13;
-
-    canvas.drawCircle(center, radius, trackPaint);
-
-    if (progress > 0) {
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        -math.pi / 2,
-        math.pi * 2 * progress,
-        false,
-        progressPaint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DonutPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
-        oldDelegate.color != color ||
-        oldDelegate.track != track;
   }
 }
 
@@ -1928,12 +1750,6 @@ Color _secondary(BuildContext context) {
       : AppTheme.lightTextSecondary;
 }
 
-Color _muted(BuildContext context) {
-  return AppTheme.isDark(context)
-      ? AppTheme.textMuted
-      : AppTheme.lightTextMuted;
-}
-
 Color _surface(BuildContext context) {
   return Theme.of(context).colorScheme.surface;
 }
@@ -1951,5 +1767,13 @@ String _rupees(double value) {
     locale: 'en_IN',
     symbol: '₹',
     decimalDigits: 0,
+  ).format(value);
+}
+
+String _rupeesWithPaise(double value) {
+  return NumberFormat.currency(
+    locale: 'en_IN',
+    symbol: '₹',
+    decimalDigits: 2,
   ).format(value);
 }

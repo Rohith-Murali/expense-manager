@@ -11,6 +11,7 @@ import 'accounts_screen.dart';
 import 'all_transactions_screen.dart';
 import 'analytics_screen.dart';
 import 'budget_screen.dart';
+import 'credit_card_details_screen.dart';
 import 'dashboard_screen.dart';
 import 'repayments_screen.dart';
 
@@ -270,6 +271,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       onBack: () =>
                           setState(() => _showAllTransactions = false),
                       appLayoutBuilder: wrapInAppLayout,
+                    )
+                  : _openedAccount!.type == 'CREDIT_CARD'
+                  ? CreditCardDetailsScreen(
+                      account: _openedAccount!,
+                      onBack: () => setState(() {
+                        _openedAccount = null;
+                        _showAllTransactions = false;
+                        _showBudgetScreen = false;
+                      }),
                     )
                   : AccountDetailsScreen(
                       account: _openedAccount!,

@@ -73,11 +73,13 @@ class AccountService {
 
   static final instance = AccountService._();
 
-  Future<List<ManagedAccount>> loadAccounts() async {
+  Future<List<ManagedAccount>> loadAccounts({
+    bool includeArchived = true,
+  }) async {
     final response = unwrapApiResponseData(
       await AuthService.instance.getData(
         '/accounts',
-        queryParameters: const {'includeArchived': 'true'},
+        queryParameters: {'includeArchived': '$includeArchived'},
       ),
     );
     if (response is! List) {

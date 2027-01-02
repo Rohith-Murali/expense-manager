@@ -42,6 +42,46 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showManagePaymentTypes = false;
   bool _isLoggingOut = false;
 
+  bool get _hasInAppBackTarget =>
+      _showManageCategories ||
+      _showManagePaymentTypes ||
+      _showAccountSettings ||
+      _showBudgetScreen ||
+      _showAnalyticsScreen ||
+      _showAllTransactions ||
+      _openedAccount != null ||
+      _showRepaymentsScreen ||
+      _selectedSection != 'Dashboard';
+
+  void _handleSystemBack() {
+    if (_showManageCategories || _showManagePaymentTypes) {
+      setState(() {
+        _showManageCategories = false;
+        _showManagePaymentTypes = false;
+      });
+    } else if (_showAccountSettings) {
+      setState(() => _showAccountSettings = false);
+    } else if (_showBudgetScreen ||
+        _showAnalyticsScreen ||
+        _showAllTransactions) {
+      setState(() {
+        _showBudgetScreen = false;
+        _showAnalyticsScreen = false;
+        _showAllTransactions = false;
+      });
+    } else if (_openedAccount != null) {
+      setState(() {
+        _openedAccount = null;
+        _showBudgetScreen = false;
+        _showAnalyticsScreen = false;
+        _showAllTransactions = false;
+        _showRepaymentsScreen = false;
+      });
+    } else if (_showRepaymentsScreen || _selectedSection != 'Dashboard') {
+      _selectSection('Dashboard');
+    }
+  }
+
   Future<void> _logout() async {
     setState(() => _isLoggingOut = true);
     try {
@@ -149,116 +189,126 @@ class _HomeScreenState extends State<HomeScreen> {
       child: child,
     );
 
-    return AppLayout(
-      userName: name,
-      userEmail: email,
-      selectedSection: _showBudgetScreen
-          ? 'Budgets'
-          : _showAnalyticsScreen
-          ? 'Reports'
-          : _showAccountSettings
-          ? 'Settings'
-          : _showManageCategories
-          ? 'Settings'
-          : _showManagePaymentTypes
-          ? 'Settings'
-          : _showAllTransactions
-          ? 'Transactions'
-          : _showRepaymentsScreen
-          ? 'Repayments'
-          : _selectedSection,
-      onSectionSelected: _selectSection,
-      onLogout: _isLoggingOut ? () {} : _logout,
-      onToggleTheme: widget.onToggleTheme,
-      child: _openedAccount != null
-          ? _showManagePaymentTypes
-                ? ManagePaymentTypesScreen(
-                    accountId: _openedAccount!.id,
-                    accountName: _openedAccount!.name,
-                    onBack: () =>
-                        setState(() => _showManagePaymentTypes = false),
-                  )
-                : _showManageCategories
-                ? ManageCategoriesScreen(
-                    accountId: _openedAccount!.id,
-                    accountName: _openedAccount!.name,
-                    onBack: () => setState(() => _showManageCategories = false),
-                  )
-                : _showAccountSettings
-                ? AccountSettingsScreen(
-                    account: _openedAccount!,
-                    onBack: () => setState(() => _showAccountSettings = false),
-                    onNavigate: (section) {
-                      if (section == 'Account Categories') {
-                        setState(() {
-                          _showManageCategories = true;
-                          _showManagePaymentTypes = false;
-                        });
-                      } else if (section == 'Account Payment Types') {
-                        setState(() {
-                          _showManagePaymentTypes = true;
-                          _showManageCategories = false;
-                        });
-                      } else {
-                        _selectSection(section);
-                      }
-                    },
-                  )
-                : _showBudgetScreen
-                ? BudgetScreen(
-                    account: _openedAccount!,
-                    onBack: () => setState(() => _showBudgetScreen = false),
-                    appLayoutBuilder: wrapInAppLayout,
-                  )
-                : _showAnalyticsScreen
-                ? AnalyticsScreen(
-                    account: _openedAccount!,
-                    onBack: () => setState(() => _showAnalyticsScreen = false),
-                    appLayoutBuilder: wrapInAppLayout,
-                  )
-                : _showAllTransactions
-                ? AllTransactionsScreen(
-                    account: _openedAccount!,
-                    onBack: () => setState(() => _showAllTransactions = false),
-                    appLayoutBuilder: wrapInAppLayout,
-                  )
-                : AccountDetailsScreen(
-                    account: _openedAccount!,
-                    onBack: () => setState(() {
-                      _openedAccount = null;
-                      _showAllTransactions = false;
-                      _showBudgetScreen = false;
-                    }),
-                    onNavigate: (section) {
-                      if (section == 'Settings') {
-                        setState(() => _showAccountSettings = true);
-                      } else if (section == 'Account Categories') {
-                        setState(() => _showManageCategories = true);
-                      } else if (section == 'Account Payment Types') {
-                        setState(() => _showManagePaymentTypes = true);
-                      } else {
-                        _selectSection(section);
-                      }
-                    },
-                    appLayoutBuilder: wrapInAppLayout,
-                  )
-          : _showRepaymentsScreen
-          ? RepaymentsScreen(onBack: () => _selectSection('Dashboard'))
-          : _selectedSection == 'Dashboard'
-          ? DashboardScreen(
-              userName: name,
-              onNavigate: _selectSection,
-              onAccountSelected: _openAccount,
-            )
-          : _selectedSection == 'Accounts'
-          ? AccountsScreen(
-              onAccountSelected: _openAccount,
-              onBack: () => _selectSection('Dashboard'),
-            )
-          : _ComingSoonSection(
-              title: _selectedSection,
-              onBackToDashboard: () => _selectSection('Dashboard'),
-            ),
+    return PopScope<void>(
+      canPop: !_hasInAppBackTarget,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _hasInAppBackTarget) _handleSystemBack();
+      },
+      child: AppLayout(
+        userName: name,
+        userEmail: email,
+        selectedSection: _showBudgetScreen
+            ? 'Budgets'
+            : _showAnalyticsScreen
+            ? 'Reports'
+            : _showAccountSettings
+            ? 'Settings'
+            : _showManageCategories
+            ? 'Settings'
+            : _showManagePaymentTypes
+            ? 'Settings'
+            : _showAllTransactions
+            ? 'Transactions'
+            : _showRepaymentsScreen
+            ? 'Repayments'
+            : _selectedSection,
+        onSectionSelected: _selectSection,
+        onLogout: _isLoggingOut ? () {} : _logout,
+        onToggleTheme: widget.onToggleTheme,
+        child: _openedAccount != null
+            ? _showManagePaymentTypes
+                  ? ManagePaymentTypesScreen(
+                      accountId: _openedAccount!.id,
+                      accountName: _openedAccount!.name,
+                      onBack: () =>
+                          setState(() => _showManagePaymentTypes = false),
+                    )
+                  : _showManageCategories
+                  ? ManageCategoriesScreen(
+                      accountId: _openedAccount!.id,
+                      accountName: _openedAccount!.name,
+                      onBack: () =>
+                          setState(() => _showManageCategories = false),
+                    )
+                  : _showAccountSettings
+                  ? AccountSettingsScreen(
+                      account: _openedAccount!,
+                      onBack: () =>
+                          setState(() => _showAccountSettings = false),
+                      onNavigate: (section) {
+                        if (section == 'Account Categories') {
+                          setState(() {
+                            _showManageCategories = true;
+                            _showManagePaymentTypes = false;
+                          });
+                        } else if (section == 'Account Payment Types') {
+                          setState(() {
+                            _showManagePaymentTypes = true;
+                            _showManageCategories = false;
+                          });
+                        } else {
+                          _selectSection(section);
+                        }
+                      },
+                    )
+                  : _showBudgetScreen
+                  ? BudgetScreen(
+                      account: _openedAccount!,
+                      onBack: () => setState(() => _showBudgetScreen = false),
+                      appLayoutBuilder: wrapInAppLayout,
+                    )
+                  : _showAnalyticsScreen
+                  ? AnalyticsScreen(
+                      account: _openedAccount!,
+                      onBack: () =>
+                          setState(() => _showAnalyticsScreen = false),
+                      appLayoutBuilder: wrapInAppLayout,
+                    )
+                  : _showAllTransactions
+                  ? AllTransactionsScreen(
+                      account: _openedAccount!,
+                      onBack: () =>
+                          setState(() => _showAllTransactions = false),
+                      appLayoutBuilder: wrapInAppLayout,
+                    )
+                  : AccountDetailsScreen(
+                      account: _openedAccount!,
+                      onBack: () => setState(() {
+                        _openedAccount = null;
+                        _showAllTransactions = false;
+                        _showBudgetScreen = false;
+                      }),
+                      onNavigate: (section) {
+                        if (section == 'Settings') {
+                          setState(() => _showAccountSettings = true);
+                        } else if (section == 'Account Categories') {
+                          setState(() => _showManageCategories = true);
+                        } else if (section == 'Account Payment Types') {
+                          setState(() => _showManagePaymentTypes = true);
+                        } else {
+                          _selectSection(section);
+                        }
+                      },
+                      appLayoutBuilder: wrapInAppLayout,
+                    )
+            : _showRepaymentsScreen
+            ? RepaymentsScreen(onBack: () => _selectSection('Dashboard'))
+            : _selectedSection == 'Dashboard'
+            ? DashboardScreen(
+                userName: name,
+                onNavigate: _selectSection,
+                onAccountSelected: _openAccount,
+              )
+            : _selectedSection == 'Accounts'
+            ? AccountsScreen(
+                onAccountSelected: _openAccount,
+                onBack: () => _selectSection('Dashboard'),
+              )
+            : _ComingSoonSection(
+                title: _selectedSection,
+                onBackToDashboard: () => _selectSection('Dashboard'),
+              ),
+      ),
     );
   }
 }

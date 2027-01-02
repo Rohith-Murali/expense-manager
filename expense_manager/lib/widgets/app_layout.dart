@@ -154,48 +154,60 @@ class _AppLayoutState extends State<AppLayout> {
         final isCompact = constraints.maxWidth < 850;
         if (isCompact) {
           final drawerWidth = math.min(constraints.maxWidth * 0.84, 320.0);
-          return Scaffold(
-            key: _scaffoldKey,
-            drawer: Drawer(
-              width: drawerWidth,
-              child: _buildSidebar(compact: true),
-            ),
-            appBar: _buildTopbar(compact: true),
-            body: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: AppTheme.backgroundGradientFor(context),
+          return SafeArea(
+            top: true,
+            bottom: false,
+            left: false,
+            right: false,
+            child: Scaffold(
+              key: _scaffoldKey,
+              drawer: Drawer(
+                width: drawerWidth,
+                child: _buildSidebar(compact: true),
               ),
-              child: widget.child,
+              appBar: _buildTopbar(compact: true),
+              body: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: AppTheme.backgroundGradientFor(context),
+                ),
+                child: widget.child,
+              ),
+              bottomNavigationBar: _buildBottomNavigationBar(),
             ),
-            bottomNavigationBar: _buildBottomNavigationBar(),
           );
         }
 
-        return Scaffold(
-          body: Row(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeInOut,
-                width: _isCollapsed ? 80 : 256,
-                child: _buildSidebar(compact: false),
-              ),
-              Expanded(
-                child: Column(
-                  children: [
-                    _buildTopbar(compact: false),
-                    Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.backgroundGradientFor(context),
-                        ),
-                        child: widget.child,
-                      ),
-                    ),
-                  ],
+        return SafeArea(
+          top: true,
+          bottom: false,
+          left: false,
+          right: false,
+          child: Scaffold(
+            body: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeInOut,
+                  width: _isCollapsed ? 80 : 256,
+                  child: _buildSidebar(compact: false),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: Column(
+                    children: [
+                      _buildTopbar(compact: false),
+                      Expanded(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.backgroundGradientFor(context),
+                          ),
+                          child: widget.child,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },

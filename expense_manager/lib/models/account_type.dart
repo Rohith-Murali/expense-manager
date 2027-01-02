@@ -12,28 +12,32 @@ class AccountType {
   static const bank = AccountType(
     code: 'BANK',
     label: 'Bank Account',
-    icon: 'bank',
+    icon: 'landmark',
   );
   static const creditCard = AccountType(
     code: 'CREDIT_CARD',
     label: 'Credit Card',
-    icon: 'card',
+    icon: 'credit-card',
   );
-  static const card = AccountType(code: 'CARD', label: 'Card', icon: 'card');
+  static const card = AccountType(
+    code: 'CARD',
+    label: 'Card',
+    icon: 'credit-card',
+  );
   static const cash = AccountType(
     code: 'CASH',
     label: 'Cash Account',
-    icon: 'cash',
+    icon: 'banknote',
   );
   static const savings = AccountType(
     code: 'SAVINGS',
     label: 'Savings Account',
-    icon: 'savings',
+    icon: 'piggy-bank',
   );
   static const investments = AccountType(
     code: 'INVESTMENTS',
     label: 'Investments',
-    icon: 'investments',
+    icon: 'chart-no-axes-combined',
   );
   static const wallet = AccountType(
     code: 'WALLET',

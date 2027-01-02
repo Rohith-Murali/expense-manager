@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icons.dart';
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
 
@@ -1054,8 +1055,8 @@ class _AccountCard extends StatelessWidget {
           child: Row(
             children: [
               _IconBox(
-                icon: _accountIcon(account.type),
-                color: accent,
+                icon: AppIcons.iconData(account.icon),
+                color: _accountColor(account.color, accent),
                 size: 36,
               ),
               const SizedBox(width: 10),
@@ -1129,19 +1130,6 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
-IconData _accountIcon(String type) {
-  switch (type) {
-    case 'CREDIT_CARD':
-      return Icons.credit_card_outlined;
-    case 'CASH':
-      return Icons.payments_outlined;
-    case 'INVESTMENTS':
-      return Icons.trending_up;
-    default:
-      return Icons.account_balance_wallet_outlined;
-  }
-}
-
 String _accountTypeLabel(String type) {
   return type
       .toLowerCase()
@@ -1152,6 +1140,12 @@ String _accountTypeLabel(String type) {
             : '${part[0].toUpperCase()}${part.substring(1)}',
       )
       .join(' ');
+}
+
+Color _accountColor(String value, Color fallback) {
+  final normalized = value.replaceFirst('#', '');
+  final parsed = int.tryParse(normalized, radix: 16);
+  return parsed == null ? fallback : Color(0xFF000000 | parsed);
 }
 
 // ============================================================

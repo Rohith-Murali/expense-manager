@@ -333,7 +333,7 @@ export function buildAnalyticsOverview({
     const item = paymentTypesByKey.get(key) || {
       paymentTypeId,
       paymentTypeName: row.paymentTypeData?.name || 'Unknown payment type',
-      paymentTypeIcon: row.paymentTypeData?.icon || 'other',
+      paymentTypeIcon: row.paymentTypeData?.icon || 'circle-help',
       paymentTypeColor: row.paymentTypeData?.color || null,
       paymentTypeType: row._id.type,
       total: 0,

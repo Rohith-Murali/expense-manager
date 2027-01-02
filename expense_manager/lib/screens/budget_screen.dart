@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icons.dart';
 import '../services/budget_service.dart';
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
@@ -2242,16 +2243,4 @@ Color _categoryColor(BuildContext context, String value) {
   return Color(normalized.length == 6 ? 0xFF000000 | parsed : parsed);
 }
 
-IconData _categoryIcon(String identifier) => switch (identifier) {
-  'food' || 'restaurant' => Icons.restaurant_menu,
-  'groceries' => Icons.shopping_cart_outlined,
-  'transport' => Icons.directions_car_outlined,
-  'home' || 'housing' => Icons.home_outlined,
-  'health' => Icons.medical_services_outlined,
-  'shopping' => Icons.shopping_bag_outlined,
-  'education' => Icons.school_outlined,
-  'entertainment' => Icons.movie_outlined,
-  'utilities' => Icons.electrical_services_outlined,
-  'travel' => Icons.flight_outlined,
-  _ => Icons.category_outlined,
-};
+IconData _categoryIcon(String identifier) => AppIcons.iconData(identifier);

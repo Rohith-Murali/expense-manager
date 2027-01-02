@@ -1,6 +1,9 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icons.dart';
+import '../core/icons/icon_color_picker.dart';
+import '../core/icons/icon_picker.dart';
 import '../models/account_type.dart';
 import '../services/account_service.dart';
 import '../theme/app_theme.dart';
@@ -41,8 +44,10 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
   late final TextEditingController _closingDayController;
   late final TextEditingController _dueDaysController;
   late AccountType _type;
+  late String _icon;
   late String _currency;
   late Color _color;
+  bool _iconManuallySelected = false;
   bool _isSaving = false;
 
   ManagedAccount? get _account => widget.account;
@@ -68,6 +73,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       text: account?.paymentDueDays?.toString() ?? '1',
     );
     _type = AccountType.fromCode(account?.type);
+    _icon = account == null ? _type.icon : AppIcons.canonicalKey(account.icon);
+    _iconManuallySelected = account != null;
     _currency = _currencies.containsKey(account?.currency)
         ? account!.currency
         : 'INR';
@@ -103,9 +110,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
         'type': _type.code,
         'openingBalance': double.parse(_balanceController.text.trim()),
         'currency': _currency,
-        'color':
-            '#${_color.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
-        'icon': _type.icon,
+        'color': iconColorToHex(_color),
+        'icon': _icon,
         'description': _descriptionController.text.trim(),
       };
       if (_type.code == 'CREDIT_CARD') {
@@ -195,24 +201,6 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Offstage(child: Text('Add New Account')),
-                      if (constraints.maxHeight >= 700)
-                        Container(
-                          width: 70,
-                          height: 70,
-                          margin: const EdgeInsets.only(bottom: 15),
-                          decoration: BoxDecoration(
-                            color: _color.withValues(alpha: .16),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: _color.withValues(alpha: .7),
-                            ),
-                          ),
-                          child: Icon(
-                            _formIcon(_type),
-                            color: _color,
-                            size: 36,
-                          ),
-                        ),
                       _label(context, 'Account Name *'),
                       TextFormField(
                         controller: _nameController,
@@ -233,24 +221,53 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                         },
                       ),
                       const SizedBox(height: 12),
-                      _label(context, 'Account Type *'),
-                      DropdownButtonFormField<AccountType>(
-                        initialValue: _type,
-                        items: [
-                          for (final type in AccountType.values)
-                            DropdownMenuItem(
-                              value: type,
-                              child: Text(type.label),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _label(context, 'Account Type *'),
+                                DropdownButtonFormField<AccountType>(
+                                  initialValue: _type,
+                                  items: [
+                                    for (final type in AccountType.values)
+                                      DropdownMenuItem(
+                                        value: type,
+                                        child: Text(type.label),
+                                      ),
+                                  ],
+                                  onChanged: _isSaving
+                                      ? null
+                                      : (value) {
+                                          if (value != null) {
+                                            setState(() {
+                                              _type = value;
+                                              if (!_iconManuallySelected) {
+                                                _icon = value.icon;
+                                              }
+                                            });
+                                          }
+                                        },
+                                  decoration: _compactDecoration(),
+                                ),
+                              ],
                             ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: IconPickerField(
+                              label: 'Account Icon',
+                              iconKey: _icon,
+                              color: _color,
+                              onChanged: (value) => setState(() {
+                                _icon = value;
+                                _iconManuallySelected = true;
+                              }),
+                            ),
+                          ),
                         ],
-                        onChanged: _isSaving
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  setState(() => _type = value);
-                                }
-                              },
-                        decoration: _compactDecoration(),
                       ),
                       const SizedBox(height: 14),
                       Row(
@@ -496,12 +513,3 @@ String _currencySymbol(String currency) {
     locale: locale,
   ).currencySymbol;
 }
-
-IconData _formIcon(AccountType type) => switch (type.code) {
-  'CREDIT_CARD' || 'CARD' => Icons.credit_card_outlined,
-  'CASH' => Icons.payments_outlined,
-  'BANK' => Icons.account_balance_outlined,
-  'SAVINGS' => Icons.savings_outlined,
-  'INVESTMENTS' => Icons.layers_outlined,
-  _ => Icons.account_balance_wallet_outlined,
-};

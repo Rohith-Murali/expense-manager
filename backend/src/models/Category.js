@@ -17,7 +17,7 @@ const categorySchema = new mongoose.Schema(
       ref: 'Account',
       required: true,
     },
-    icon: { type: String, default: 'other' },
+    icon: { type: String, default: 'circle-help' },
     color: { type: String, default: '#64748b' },
     isActive: {
       type: Boolean,

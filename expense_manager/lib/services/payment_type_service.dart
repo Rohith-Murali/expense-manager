@@ -6,6 +6,7 @@ class ManagedPaymentType {
     required this.name,
     required this.type,
     required this.icon,
+    this.color = '#00BFA6',
     this.description = '',
     this.isDefault = false,
   });
@@ -14,6 +15,7 @@ class ManagedPaymentType {
   final String name;
   final String type;
   final String icon;
+  final String color;
   final String description;
   final bool isDefault;
 
@@ -23,6 +25,7 @@ class ManagedPaymentType {
         name: json['name'] as String? ?? 'Unnamed payment type',
         type: json['type'] as String? ?? 'expense',
         icon: json['icon'] as String? ?? 'other',
+        color: json['color'] as String? ?? '#00BFA6',
         description: json['description'] as String? ?? '',
         isDefault: json['isDefault'] as bool? ?? false,
       );

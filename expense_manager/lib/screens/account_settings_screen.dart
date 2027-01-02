@@ -1,9 +1,11 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icons.dart';
 import '../services/account_service.dart';
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/color_utils.dart';
 import '../widgets/compact_back_button.dart';
 import 'account_form_screen.dart';
 
@@ -283,7 +285,11 @@ class _AccountHero extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _IconContainer(icon: _accountIcon(account), large: true),
+          _IconContainer(
+            icon: _accountIcon(account),
+            color: parseHexColor(account.color),
+            large: true,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -551,15 +557,8 @@ class _SettingsError extends StatelessWidget {
   );
 }
 
-IconData _accountIcon(ManagedAccount account) {
-  return switch (account.type) {
-    'BANK' => Icons.account_balance_outlined,
-    'CASH' => Icons.payments_outlined,
-    'CREDIT_CARD' => Icons.credit_card_outlined,
-    'SAVINGS' => Icons.savings_outlined,
-    _ => Icons.account_balance_wallet_outlined,
-  };
-}
+IconData _accountIcon(ManagedAccount account) =>
+    AppIcons.iconData(account.icon);
 
 String _accountTypeLabel(String value) => switch (value) {
   'BANK' => 'Bank Account',

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
@@ -8,6 +9,7 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LucideIcons.forceCompileTimeTreeShaking();
   await initializeDateFormatting('en_IN');
   runApp(const ExpenseManagerApp());
 }

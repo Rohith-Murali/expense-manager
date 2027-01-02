@@ -1,6 +1,8 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icon.dart';
+import '../core/icons/app_icons.dart';
 import '../services/account_service.dart';
 import '../services/budget_service.dart';
 import '../services/dashboard_service.dart';
@@ -631,7 +633,23 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                       tooltip: 'Back to dashboard',
                       onPressed: widget.onBack,
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
+                    Builder(
+                      builder: (context) {
+                        final color = _parseAccountColor(
+                          account.color,
+                          AppTheme.primaryFor(context),
+                        );
+                        return AppIcon(
+                          iconKey: account.icon,
+                          size: 21,
+                          color: color,
+                          containerSize: 40,
+                          containerColor: color.withValues(alpha: .14),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1671,67 +1689,14 @@ class _TransactionTile extends StatelessWidget {
   }
 }
 
-IconData _categoryIcon(String? identifier) => switch (identifier) {
-  'food' => Icons.restaurant_menu,
-  'groceries' => Icons.shopping_cart_outlined,
-  'transport' => Icons.directions_car_outlined,
-  'home' => Icons.home_outlined,
-  'health' => Icons.health_and_safety_outlined,
-  'salary' || 'badgeDollar' => Icons.payments_outlined,
-  'business' => Icons.business_center_outlined,
-  'freelance' || 'gadgets' => Icons.laptop_outlined,
-  'interest' || 'bank' => Icons.account_balance_outlined,
-  'gift' => Icons.card_giftcard_outlined,
-  'travel' => Icons.flight_outlined,
-  'education' => Icons.school_outlined,
-  'bills' => Icons.receipt_long_outlined,
-  'internet' => Icons.wifi_outlined,
-  'tools' => Icons.build_outlined,
-  'savings' => Icons.savings_outlined,
-  'target' => Icons.track_changes,
-  'coins' => Icons.monetization_on_outlined,
-  'umbrella' => Icons.umbrella_outlined,
-  'package' => Icons.inventory_2_outlined,
-  'utilities' || 'electricity' => Icons.bolt_outlined,
-  'housePlug' => Icons.power_outlined,
-  'phone' || 'mobile' => Icons.smartphone_outlined,
-  'television' => Icons.tv_outlined,
-  'coffee' => Icons.coffee_outlined,
-  'soup' => Icons.soup_kitchen_outlined,
-  'apple' => Icons.apple_outlined,
-  'shoppingBag' => Icons.shopping_bag_outlined,
-  'building' => Icons.apartment_outlined,
-  'walletCards' || 'wallet' => Icons.account_balance_wallet_outlined,
-  'cash' => Icons.payments_outlined,
-  'card' => Icons.credit_card_outlined,
-  'train' => Icons.train_outlined,
-  'music' => Icons.music_note_outlined,
-  'bike' => Icons.pedal_bike_outlined,
-  'dress' => Icons.checkroom_outlined,
-  'none' => Icons.block_outlined,
-  'others' || 'other' || null => Icons.category_outlined,
-  _ => Icons.category_outlined,
-};
+IconData _categoryIcon(String? identifier) => AppIcons.iconData(identifier);
 
-IconData _paymentIcon(String? identifier, String label) {
-  final icon = switch (identifier) {
-    'mobile' => Icons.smartphone_outlined,
-    'cash' => Icons.payments_outlined,
-    'card' => Icons.credit_card_outlined,
-    'bank' => Icons.account_balance_outlined,
-    _ => null,
-  };
-  if (icon != null) return icon;
+IconData _paymentIcon(String? identifier, String label) =>
+    AppIcons.iconData(identifier ?? AppIcons.defaultForPaymentType(label));
 
-  final normalizedLabel = label.toLowerCase();
-  if (normalizedLabel.contains('upi')) return Icons.smartphone_outlined;
-  if (normalizedLabel.contains('cash')) return Icons.payments_outlined;
-  if (normalizedLabel.contains('card')) return Icons.credit_card_outlined;
-  if (normalizedLabel.contains('bank') ||
-      normalizedLabel.contains('transfer')) {
-    return Icons.account_balance_outlined;
-  }
-  return Icons.payment_outlined;
+Color _parseAccountColor(String value, Color fallback) {
+  final parsed = int.tryParse(value.replaceFirst('#', ''), radix: 16);
+  return parsed == null ? fallback : Color(0xFF000000 | parsed);
 }
 
 class _TransactionMessage extends StatelessWidget {

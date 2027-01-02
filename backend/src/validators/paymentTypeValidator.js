@@ -3,6 +3,7 @@ import {
   nameSchema,
   categoryTypeSchema,
   iconSchema,
+  colorSchema,
   objectIdSchema,
   booleanSchema,
 } from './baseSchemas.js';
@@ -12,6 +13,7 @@ export const createSchema = z
     name: nameSchema,
     type: categoryTypeSchema,
     icon: iconSchema,
+    color: colorSchema,
     description: z.string().max(200).optional(),
     isDefault: booleanSchema.optional(),
   })
@@ -22,6 +24,7 @@ export const updateSchema = z
     name: nameSchema.optional(),
     type: categoryTypeSchema.optional(),
     icon: iconSchema,
+    color: colorSchema,
     isActive: booleanSchema,
     description: z.string().max(200).optional(),
     isDefault: booleanSchema.optional(),

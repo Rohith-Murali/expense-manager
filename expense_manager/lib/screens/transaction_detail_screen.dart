@@ -1,12 +1,13 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'manage_categories_screen.dart';
-import 'manage_payment_types_screen.dart';
+import '../core/icons/app_icons.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/compact_back_button.dart';
+import 'manage_categories_screen.dart';
+import 'manage_payment_types_screen.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
@@ -699,6 +700,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       accountId: accountId,
       categoryId: categoryId,
       parentCategoryName: _entityName(_category),
+      parentCategoryColor: _entityColorString(_category),
       onSaved: () async {
         try {
           final subcategories = await _repository.loadSubcategories(
@@ -1206,6 +1208,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                     label: 'Category',
                     value: categoryName,
                     icon: _categoryIcon(_category?['icon']),
+                    iconColor: _parseColor(_category?['color']),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1213,7 +1216,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   child: _ReadOnlyField(
                     label: 'Subcategory',
                     value: subcategoryName,
-                    icon: Icons.expand_more,
+                    icon: _subcategory == null
+                        ? null
+                        : _categoryIcon(_subcategory?['icon']),
+                    iconColor: _parseColor(_subcategory?['color']),
                   ),
                 ),
               ],
@@ -1225,6 +1231,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               icon: _paymentIcon(
                 _creditCard?['icon'] ?? _paymentType?['icon'],
                 paymentName,
+              ),
+              iconColor: _parseColor(
+                _creditCard?['color'] ?? _paymentType?['color'],
               ),
             ),
           ] else ...[
@@ -1296,6 +1305,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                     label: 'Category',
                     value: categoryName,
                     icon: _categoryIcon(_category?['icon']),
+                    iconColor: _parseColor(_category?['color']),
                     onPressed: _isLoadingLookups ? null : _selectCategory,
                   ),
                 ),
@@ -1304,7 +1314,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   child: _EditField(
                     label: 'Subcategory',
                     value: subcategoryName,
-                    icon: Icons.expand_more,
+                    icon: _subcategory == null
+                        ? Icons.expand_more
+                        : _categoryIcon(_subcategory?['icon']),
+                    iconColor: _parseColor(_subcategory?['color']),
                     onPressed: _category == null || _isLoadingLookups
                         ? null
                         : _selectSubcategory,
@@ -1319,6 +1332,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               icon: _paymentIcon(
                 _creditCard?['icon'] ?? _paymentType?['icon'],
                 paymentName,
+              ),
+              iconColor: _parseColor(
+                _creditCard?['color'] ?? _paymentType?['color'],
               ),
               onPressed: _isLoadingLookups ? null : _selectPaymentType,
             ),
@@ -1626,11 +1642,17 @@ class _TransactionTypeBar extends StatelessWidget {
 }
 
 class _ReadOnlyField extends StatelessWidget {
-  const _ReadOnlyField({required this.label, required this.value, this.icon});
+  const _ReadOnlyField({
+    required this.label,
+    required this.value,
+    this.icon,
+    this.iconColor,
+  });
 
   final String label;
   final String value;
   final IconData? icon;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1650,7 +1672,11 @@ class _ReadOnlyField extends StatelessWidget {
           child: Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 18, color: AppTheme.primaryFor(context)),
+                Icon(
+                  icon,
+                  size: 18,
+                  color: iconColor ?? AppTheme.primaryFor(context),
+                ),
                 const SizedBox(width: 9),
               ],
               Expanded(
@@ -1679,6 +1705,7 @@ class _EditField extends StatelessWidget {
     required this.value,
     required this.icon,
     this.trailingIcon,
+    this.iconColor,
     required this.onPressed,
   });
 
@@ -1686,6 +1713,7 @@ class _EditField extends StatelessWidget {
   final String value;
   final IconData icon;
   final IconData? trailingIcon;
+  final Color? iconColor;
   final VoidCallback? onPressed;
 
   @override
@@ -1709,7 +1737,11 @@ class _EditField extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 19, color: AppTheme.primaryFor(context)),
+              Icon(
+                icon,
+                size: 19,
+                color: iconColor ?? AppTheme.primaryFor(context),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -2100,6 +2132,11 @@ String? _entityName(Map<String, dynamic>? value) {
   return name is String && name.isNotEmpty ? name : null;
 }
 
+String? _entityColorString(Map<String, dynamic>? value) {
+  final color = value?['color'];
+  return color is String ? color : null;
+}
+
 Map<String, dynamic>? _fallbackEntity({String? name, String? icon}) {
   if (name == null || name.isEmpty) return null;
   final entity = <String, dynamic>{'name': name};
@@ -2167,44 +2204,14 @@ double _number(Object? value, double fallback) {
   return double.tryParse(value?.toString() ?? '') ?? fallback;
 }
 
-IconData _categoryIcon(Object? identifier) => switch (identifier) {
-  'food' => Icons.restaurant_menu,
-  'groceries' => Icons.shopping_cart_outlined,
-  'transport' => Icons.directions_car_outlined,
-  'home' => Icons.home_outlined,
-  'health' => Icons.health_and_safety_outlined,
-  'salary' || 'business' => Icons.payments_outlined,
-  'gift' => Icons.card_giftcard_outlined,
-  'travel' => Icons.flight_outlined,
-  'education' => Icons.school_outlined,
-  'bills' => Icons.receipt_long_outlined,
-  'internet' => Icons.wifi_outlined,
-  'bank' => Icons.account_balance_outlined,
-  'card' || 'wallet' => Icons.credit_card_outlined,
-  'cash' => Icons.payments_outlined,
-  'transfer' => Icons.swap_horiz,
-  _ => Icons.category_outlined,
-};
+IconData _categoryIcon(Object? identifier) =>
+    AppIcons.iconData(identifier is String ? identifier : null);
 
 IconData _paymentIcon(Object? identifier, String label) {
-  switch (identifier) {
-    case 'mobile':
-      return Icons.smartphone_outlined;
-    case 'cash':
-      return Icons.payments_outlined;
-    case 'card':
-      return Icons.credit_card_outlined;
-    case 'bank':
-      return Icons.account_balance_outlined;
-  }
-  final normalized = label.toLowerCase();
-  if (normalized.contains('upi')) return Icons.smartphone_outlined;
-  if (normalized.contains('cash')) return Icons.payments_outlined;
-  if (normalized.contains('card')) return Icons.credit_card_outlined;
-  if (normalized.contains('bank') || normalized.contains('transfer')) {
-    return Icons.account_balance_outlined;
-  }
-  return Icons.payment_outlined;
+  final key = identifier is String
+      ? identifier
+      : AppIcons.defaultForPaymentType(label);
+  return AppIcons.iconData(key);
 }
 
 Color? _parseColor(Object? value) {

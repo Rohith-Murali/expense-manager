@@ -1,11 +1,13 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icon.dart';
 import '../services/account_service.dart';
 import '../services/credit_card_service.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/color_utils.dart';
 import '../widgets/compact_back_button.dart';
 import '../widgets/transaction_card.dart';
 import 'all_transactions_screen.dart';
@@ -366,13 +368,23 @@ class _CreditCardDetailsScreenState extends State<CreditCardDetailsScreen> {
 
   Widget _buildHeader(CreditCardSummary? summary) {
     final theme = Theme.of(context);
+    final accountColor =
+        parseHexColor(widget.account.color) ?? AppTheme.primaryFor(context);
     return Row(
       children: [
         CompactBackButton(
           onPressed: widget.onBack,
           tooltip: 'Back to accounts',
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
+        AppIcon(
+          iconKey: widget.account.icon,
+          color: accountColor,
+          size: 21,
+          containerSize: 40,
+          containerColor: accountColor.withValues(alpha: .14),
+        ),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             widget.account.name,

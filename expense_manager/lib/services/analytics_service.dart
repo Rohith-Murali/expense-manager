@@ -1,3 +1,4 @@
+import '../core/icons/app_icons.dart';
 import 'auth_service.dart';
 import 'dashboard_service.dart';
 
@@ -129,7 +130,13 @@ class AnalyticsService {
             budget: item['budgetAmount'] == null
                 ? null
                 : _number(item['budgetAmount']),
-            icon: _string(item['categoryIcon'], fallback: 'category'),
+            icon: _string(
+              item['categoryIcon'],
+              fallback: AppIcons.defaultForCategory(
+                _string(item['categoryName']),
+                type: _string(item['categoryType']),
+              ),
+            ),
             color: _string(item['categoryColor'], fallback: '#14B8A6'),
             subcategories: _list(item['subcategories'])
                 .map(
@@ -151,7 +158,12 @@ class AnalyticsService {
             name: _string(item['paymentTypeName']),
             total: _number(item['total']),
             color: _string(item['paymentTypeColor'], fallback: '#14B8A6'),
-            icon: _string(item['paymentTypeIcon'], fallback: 'payments'),
+            icon: _string(
+              item['paymentTypeIcon'],
+              fallback: AppIcons.defaultForPaymentType(
+                _string(item['paymentTypeName']),
+              ),
+            ),
           ),
         )
         .toList();

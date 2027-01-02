@@ -17,7 +17,8 @@ const paymentTypeSchema = new mongoose.Schema(
       ref: 'Account',
       required: true,
     },
-    icon: { type: String, default: 'other' },
+    icon: { type: String, default: 'circle-help' },
+    color: { type: String, default: '#00BFA6' },
     description: { type: String, default: '' },
     isDefault: { type: Boolean, default: false },
     isActive: {

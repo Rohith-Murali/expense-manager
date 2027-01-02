@@ -4,9 +4,11 @@ import 'dart:ui' as ui;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icons.dart';
 import '../services/analytics_service.dart';
 import '../services/dashboard_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/color_utils.dart';
 import '../widgets/compact_back_button.dart';
 
 class AnalyticsScreen extends StatefulWidget {
@@ -427,8 +429,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         : DateFormat('d MMM').format(date);
   }
 
-
-
   Widget _categoryDonutAnalytics(AnalyticsOverview data) {
     final rows =
         data.categories
@@ -699,7 +699,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             padding: const EdgeInsets.symmetric(vertical: 7),
             child: Row(
               children: [
-                Icon(_icon(c.icon), color: color, size: 20),
+                Icon(
+                  _icon(c.icon),
+                  color: parseHexColor(c.color) ?? color,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -972,17 +976,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     return Color(int.tryParse(hex, radix: 16) ?? AppTheme.primary.toARGB32());
   }
 
-  IconData _icon(String value) => value.contains('food')
-      ? Icons.restaurant
-      : value.contains('transport')
-      ? Icons.directions_car
-      : value.contains('rent')
-      ? Icons.home_outlined
-      : Icons.category_outlined;
+  IconData _icon(String value) => AppIcons.iconData(value);
 }
 
-extension on BorderSide {
-}
+extension on BorderSide {}
 
 class _DonutSummaryItem {
   const _DonutSummaryItem(this.label, this.amount, this.color);
@@ -1127,7 +1124,11 @@ class _TrendPainter extends CustomPainter {
         Paint()..color = line,
       );
       if (i == points.length - 1) {
-        canvas.drawCircle(points[i], 2, Paint()..color = line.withValues(alpha: .9));
+        canvas.drawCircle(
+          points[i],
+          2,
+          Paint()..color = line.withValues(alpha: .9),
+        );
       }
     }
   }

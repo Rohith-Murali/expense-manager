@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../core/icons/app_icons.dart';
 import '../models/account_type.dart';
 import 'auth_service.dart';
 
@@ -18,6 +19,8 @@ class DashboardAccount {
     required this.name,
     required this.type,
     required this.balance,
+    this.icon = 'wallet',
+    this.color = '#14B8A6',
     this.openingBalance = 0,
     this.monthlyIncome = 0,
     this.monthlyExpenses = 0,
@@ -28,6 +31,8 @@ class DashboardAccount {
   final String name;
   final String type;
   final double balance;
+  final String icon;
+  final String color;
   final double openingBalance;
   final double monthlyIncome;
   final double monthlyExpenses;
@@ -48,6 +53,7 @@ class AccountTransaction {
     this.categoryColor,
     this.subcategory,
     this.subcategoryId,
+    this.subcategoryIcon,
     this.paymentType,
     this.paymentTypeIcon,
     this.paymentTypeColor,
@@ -65,6 +71,7 @@ class AccountTransaction {
   final String? categoryColor;
   final String? subcategory;
   final String? subcategoryId;
+  final String? subcategoryIcon;
   final String? paymentType;
   final String? paymentTypeIcon;
   final String? paymentTypeColor;
@@ -275,6 +282,9 @@ class DashboardService {
         subcategoryId: subcategory?['_id'] is String
             ? subcategory!['_id'] as String
             : null,
+        subcategoryIcon: subcategory?['icon'] is String
+            ? subcategory!['icon'] as String
+            : null,
         paymentType: paymentType?['name'] is String
             ? paymentType!['name'] as String
             : hasCreditCardAccount
@@ -415,11 +425,18 @@ class DashboardService {
           'An account has incomplete details.',
         );
       }
+      final rawIcon = account['icon'];
       return DashboardAccount(
         id: id,
         name: name,
         type: type,
         balance: _number(account['currentBalance']),
+        icon: rawIcon is String && rawIcon.trim().isNotEmpty
+            ? rawIcon
+            : AppIcons.defaultForAccountType(type),
+        color: account['color'] is String
+            ? account['color'] as String
+            : '#14B8A6',
         openingBalance: _number(account['openingBalance']),
       );
     }).toList();
@@ -453,6 +470,8 @@ class DashboardService {
             name: account.name,
             type: account.type,
             balance: account.balance,
+            icon: account.icon,
+            color: account.color,
             openingBalance: account.openingBalance,
             monthlyIncome: accountSummaries[account.id]?.income ?? 0,
             monthlyExpenses: accountSummaries[account.id]?.expense ?? 0,

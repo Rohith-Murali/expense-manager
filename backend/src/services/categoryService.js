@@ -298,7 +298,7 @@ async function ensureDefaultSubcategoriesForCategory(category) {
       if (existing.isActive === false) {
         await Subcategory.findOneAndUpdate(
           query,
-          { $set: { ...defaults, isActive: true } },
+          { $set: { isActive: true } },
           { new: true, runValidators: true },
         );
         restored += 1;
@@ -319,7 +319,7 @@ async function ensureDefaultSubcategoriesForCategory(category) {
 
       const racedSubcategory = await Subcategory.findOneAndUpdate(
         query,
-        { $set: { ...defaults, isActive: true } },
+        { $set: { isActive: true } },
         { new: true, runValidators: true },
       );
       if (!racedSubcategory) throw error;

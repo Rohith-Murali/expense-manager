@@ -4,6 +4,7 @@ import 'package:expense_manager/screens/account_details_screen.dart';
 import 'package:expense_manager/screens/dashboard_screen.dart';
 import 'package:expense_manager/screens/manage_categories_screen.dart';
 import 'package:expense_manager/screens/transaction_detail_screen.dart';
+import 'package:expense_manager/core/icons/app_icons.dart';
 import 'package:expense_manager/services/auth_service.dart';
 import 'package:expense_manager/services/budget_service.dart';
 import 'package:expense_manager/services/category_service.dart';
@@ -301,7 +302,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      tester.widget<Icon>(find.byIcon(Icons.restaurant_menu)).color,
+      tester.widget<Icon>(find.byIcon(AppIcons.iconData('food'))).color,
       const Color(0xFFE91E63),
     );
     expect(
@@ -309,7 +310,7 @@ void main() {
           .widget<Icon>(
             find.descendant(
               of: find.byTooltip('UPI'),
-              matching: find.byIcon(Icons.smartphone_outlined),
+              matching: find.byIcon(AppIcons.iconData('mobile')),
             ),
           )
           .color,
@@ -503,10 +504,10 @@ void main() {
     await tester.ensureVisible(
       find.text('Lunch at Zaatar with family after a long afternoon walk'),
     );
-    await tester.ensureVisible(find.byIcon(Icons.restaurant_menu));
-    expect(find.byIcon(Icons.restaurant_menu), findsOneWidget);
+    await tester.ensureVisible(find.byIcon(AppIcons.iconData('food')));
+    expect(find.byIcon(AppIcons.iconData('food')), findsOneWidget);
     expect(
-      tester.widget<Icon>(find.byIcon(Icons.restaurant_menu)).color,
+      tester.widget<Icon>(find.byIcon(AppIcons.iconData('food'))).color,
       const Color(0xFFE91E63),
     );
     expect(
@@ -514,7 +515,7 @@ void main() {
           .widget<Icon>(
             find.descendant(
               of: find.byTooltip('Credit Card'),
-              matching: find.byIcon(Icons.credit_card_outlined),
+              matching: find.byIcon(AppIcons.iconData('card')),
             ),
           )
           .color,

@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icons.dart';
 import '../models/account_type.dart';
 import '../services/account_service.dart';
 import '../services/dashboard_service.dart';
@@ -428,7 +429,11 @@ class _AccountCard extends StatelessWidget {
                   ),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(_accountIcon(account.type), color: color, size: 24),
+                child: Icon(
+                  AppIcons.iconData(account.icon),
+                  color: color,
+                  size: 24,
+                ),
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -694,15 +699,6 @@ Color _accountColor(String value, Color fallback) {
   return parsed == null ? fallback : Color(0xFF000000 | parsed);
 }
 
-IconData _accountIcon(String type) => switch (type) {
-  'CREDIT_CARD' || 'CARD' => Icons.credit_card_outlined,
-  'CASH' => Icons.payments_outlined,
-  'BANK' => Icons.account_balance_outlined,
-  'SAVINGS' => Icons.savings_outlined,
-  'INVESTMENTS' => Icons.layers_outlined,
-  'WALLET' => Icons.account_balance_wallet_outlined,
-  _ => Icons.account_balance_wallet_outlined,
-};
 String _accountTypeLabel(String type) => type
     .toLowerCase()
     .split('_')

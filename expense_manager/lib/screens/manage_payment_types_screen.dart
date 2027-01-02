@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icon.dart';
+import '../core/icons/app_icons.dart';
+import '../core/icons/icon_color_picker.dart';
+import '../core/icons/icon_picker.dart';
 import '../services/payment_type_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/color_utils.dart';
 import '../widgets/compact_back_button.dart';
 
 class ManagePaymentTypesScreen extends StatefulWidget {
@@ -315,7 +320,10 @@ class _PaymentTypeCard extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
     child: Row(
       children: [
-        _PaymentIcon(icon: item.icon, color: _paymentColor(item.icon)),
+        _PaymentIcon(
+          icon: item.icon,
+          color: parseHexColor(item.color) ?? AppTheme.primaryFor(context),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -394,7 +402,9 @@ class _PaymentTypeEditorDialogState extends State<_PaymentTypeEditorDialog> {
   late final TextEditingController _descriptionController;
   late String _type;
   late String _icon;
+  late Color _color;
   late bool _isDefault;
+  bool _iconManuallySelected = false;
   bool _isSaving = false;
 
   @override
@@ -405,7 +415,11 @@ class _PaymentTypeEditorDialogState extends State<_PaymentTypeEditorDialog> {
       text: widget.item?.description ?? '',
     );
     _type = widget.item?.type ?? widget.type;
-    _icon = widget.item?.icon ?? 'card';
+    _icon = widget.item == null
+        ? AppIcons.defaultForPaymentType('')
+        : AppIcons.canonicalKey(widget.item!.icon);
+    _color = parseHexColor(widget.item?.color) ?? AppTheme.chartPalette.first;
+    _iconManuallySelected = widget.item != null;
     _isDefault = widget.item?.isDefault ?? false;
   }
 
@@ -425,6 +439,7 @@ class _PaymentTypeEditorDialogState extends State<_PaymentTypeEditorDialog> {
         'name': name,
         'type': _type,
         'icon': _icon,
+        'color': iconColorToHex(_color),
         'description': _descriptionController.text.trim(),
         'isDefault': _isDefault,
       };
@@ -441,6 +456,7 @@ class _PaymentTypeEditorDialogState extends State<_PaymentTypeEditorDialog> {
             'name': name,
             'type': _type,
             'icon': _icon,
+            'color': iconColorToHex(_color),
             'description': _descriptionController.text.trim(),
             'isDefault': _isDefault,
             'isActive': true,
@@ -492,6 +508,11 @@ class _PaymentTypeEditorDialogState extends State<_PaymentTypeEditorDialog> {
             const SizedBox(height: 5),
             TextField(
               controller: _nameController,
+              onChanged: (value) {
+                if (!_iconManuallySelected) {
+                  setState(() => _icon = AppIcons.defaultForPaymentType(value));
+                }
+              },
               decoration: const InputDecoration(
                 hintText: 'e.g., Credit Card',
                 prefixIcon: Icon(Icons.credit_card_outlined),
@@ -506,20 +527,20 @@ class _PaymentTypeEditorDialogState extends State<_PaymentTypeEditorDialog> {
               onChanged: (value) => setState(() => _type = value),
             ),
             const SizedBox(height: 14),
-            Text('Icon', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: _paymentIconChoices
-                  .map(
-                    (item) => _IconChoice(
-                      icon: item,
-                      selected: item == _icon,
-                      onTap: () => setState(() => _icon = item),
-                    ),
-                  )
-                  .toList(),
+            IconPickerField(
+              label: 'Icon',
+              iconKey: _icon,
+              color: _color,
+              onChanged: (value) => setState(() {
+                _icon = value;
+                _iconManuallySelected = true;
+              }),
+            ),
+            const SizedBox(height: 14),
+            IconColorPicker(
+              label: 'Color',
+              color: _color,
+              onChanged: (value) => setState(() => _color = value),
             ),
             const SizedBox(height: 14),
             Text(
@@ -666,46 +687,6 @@ class _PaymentTypeToggleItem extends StatelessWidget {
   );
 }
 
-class _IconChoice extends StatelessWidget {
-  const _IconChoice({
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-  final String icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(10),
-    child: Container(
-      width: 38,
-      height: 38,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: selected
-            ? AppTheme.primaryFor(context).withValues(alpha: .18)
-            : AppTheme.cardFor(context),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: selected
-              ? AppTheme.primaryFor(context)
-              : AppTheme.borderFor(context),
-        ),
-      ),
-      child: Icon(
-        _paymentIcon(icon),
-        color: selected
-            ? AppTheme.primaryFor(context)
-            : AppTheme.textSecondaryFor(context),
-        size: 21,
-      ),
-    ),
-  );
-}
-
 class _PaymentIcon extends StatelessWidget {
   const _PaymentIcon({required this.icon, this.color});
   final String icon;
@@ -714,15 +695,14 @@ class _PaymentIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = color ?? AppTheme.primaryFor(context);
-    return Container(
-      width: 46,
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: tint.withValues(alpha: AppTheme.isDark(context) ? .18 : .14),
-        borderRadius: BorderRadius.circular(12),
+    return AppIcon(
+      iconKey: icon,
+      size: 24,
+      color: tint,
+      containerSize: 46,
+      containerColor: tint.withValues(
+        alpha: AppTheme.isDark(context) ? .18 : .14,
       ),
-      child: Icon(_paymentIcon(icon), color: tint, size: 24),
     );
   }
 }
@@ -767,37 +747,10 @@ class _EmptyCard extends StatelessWidget {
   );
 }
 
-const _paymentIconChoices = <String>[
-  'card',
-  'mobile',
-  'bank',
-  'cash',
-  'wallet',
-  'layers',
-];
-
-IconData _paymentIcon(String value) => switch (value) {
-  'card' => Icons.credit_card_outlined,
-  'mobile' || 'upi' => Icons.near_me_outlined,
-  'bank' => Icons.account_balance_outlined,
-  'cash' => Icons.payments_outlined,
-  'wallet' => Icons.account_balance_wallet_outlined,
-  'layers' => Icons.layers_outlined,
-  _ => Icons.credit_card_outlined,
-};
-
-Color _paymentColor(String value) => switch (value) {
-  'bank' => const Color(0xFF3B82F6),
-  'cash' => const Color(0xFFF59E0B),
-  'mobile' || 'upi' => const Color(0xFF10B981),
-  'card' => const Color(0xFF8B5CF6),
-  _ => AppTheme.primary,
-};
-
-String _iconLabel(String value) => switch (value) {
-  'card' => 'Card',
-  'mobile' || 'upi' => 'UPI / Wallet',
-  'bank' => 'Bank Transfer / NEFT / RTGS',
-  'cash' => 'Physical Cash',
-  _ => 'Other Payment Mode',
+String _iconLabel(String value) => switch (AppIcons.canonicalKey(value)) {
+  'smartphone' => 'UPI / Wallet',
+  'banknote' => 'Physical Cash',
+  'landmark' => 'Bank Transfer / NEFT / RTGS',
+  'credit-card' => 'Card',
+  _ => AppIcons.labelFor(value),
 };

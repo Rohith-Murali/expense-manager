@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/icons/app_icons.dart';
+import '../core/icons/app_icon.dart';
+import '../core/icons/icon_color_picker.dart';
+import '../core/icons/icon_picker.dart';
 import '../services/auth_service.dart';
 import '../services/category_service.dart';
 import '../theme/app_theme.dart';
@@ -40,6 +44,7 @@ class ManageCategoriesScreen extends StatefulWidget {
     required String accountId,
     required String categoryId,
     String? parentCategoryName,
+    String? parentCategoryColor,
     required Future<void> Function() onSaved,
   }) => showDialog<void>(
     context: context,
@@ -47,6 +52,7 @@ class ManageCategoriesScreen extends StatefulWidget {
       accountId: accountId,
       categoryId: categoryId,
       parentCategoryName: parentCategoryName,
+      parentCategoryColor: parentCategoryColor,
       subcategory: null,
       onSaved: onSaved,
     ),
@@ -253,6 +259,7 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> {
         accountId: widget.accountId,
         categoryId: category.id,
         parentCategoryName: category.name,
+        parentCategoryColor: category.color,
         subcategory: subcategory,
         onSaved: () => _load(showLoading: false),
       ),
@@ -265,6 +272,7 @@ class _ManageCategoriesScreenState extends State<ManageCategoriesScreen> {
       accountId: widget.accountId,
       categoryId: category.id,
       parentCategoryName: category.name,
+      parentCategoryColor: category.color,
       onSaved: () async {
         if (!mounted) return;
         setState(() => _expanded.add(category.id));
@@ -684,47 +692,53 @@ class _SubcategoryRow extends StatelessWidget {
   final VoidCallback onDelete;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 34,
-    decoration: BoxDecoration(
-      border: Border(left: BorderSide(color: AppTheme.borderFor(context))),
-    ),
-    padding: const EdgeInsets.only(left: 10),
-    child: Row(
-      children: [
-        Icon(
-          _iconFor(subcategory.icon),
-          color: AppTheme.primaryFor(context),
-          size: 18,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            subcategory.name,
-            style: Theme.of(context).textTheme.bodyMedium,
+  Widget build(BuildContext context) {
+    final color = _parseColor(subcategory.color);
+    return Container(
+      height: 34,
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: AppTheme.borderFor(context))),
+      ),
+      padding: const EdgeInsets.only(left: 10),
+      child: Row(
+        children: [
+          AppIcon(
+            iconKey: subcategory.icon,
+            color: color,
+            size: 17,
+            containerSize: 27,
+            containerColor: color.withValues(alpha: .12),
+            radius: 8,
           ),
-        ),
-        IconButton(
-          onPressed: onEdit,
-          icon: Icon(
-            Icons.edit_outlined,
-            color: AppTheme.primaryFor(context),
-            size: 18,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              subcategory.name,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
-          tooltip: 'Edit ${subcategory.name}',
-        ),
-        IconButton(
-          onPressed: onDelete,
-          icon: Icon(
-            Icons.delete_outline,
-            color: AppTheme.expenseFor(context),
-            size: 19,
+          IconButton(
+            onPressed: onEdit,
+            icon: Icon(
+              Icons.edit_outlined,
+              color: AppTheme.primaryFor(context),
+              size: 18,
+            ),
+            tooltip: 'Edit ${subcategory.name}',
           ),
-          tooltip: 'Delete ${subcategory.name}',
-        ),
-      ],
-    ),
-  );
+          IconButton(
+            onPressed: onDelete,
+            icon: Icon(
+              Icons.delete_outline,
+              color: AppTheme.expenseFor(context),
+              size: 19,
+            ),
+            tooltip: 'Delete ${subcategory.name}',
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _CategoryEditorDialog extends StatefulWidget {
@@ -747,6 +761,8 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
   late final TextEditingController _nameController;
   late String _type;
   late String _icon;
+  late Color _color;
+  bool _iconManuallySelected = false;
   bool _isSaving = false;
 
   @override
@@ -755,7 +771,13 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
     final category = widget.category;
     _nameController = TextEditingController(text: category?.name ?? '');
     _type = category?.type ?? widget.type;
-    _icon = category?.icon ?? 'food';
+    _icon = category == null
+        ? AppIcons.defaultForCategory('')
+        : AppIcons.canonicalKey(category.icon);
+    _color = category == null
+        ? AppTheme.chartPalette.first
+        : _parseColor(category.color);
+    _iconManuallySelected = category != null;
   }
 
   @override
@@ -774,7 +796,7 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
         'name': name,
         'type': _type,
         'icon': _icon,
-        'color': '#00BFA6',
+        'color': iconColorToHex(_color),
       };
       if (widget.category == null) {
         await service.createCategory(widget.accountId, payload);
@@ -782,7 +804,7 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
         await service.updateCategory(widget.accountId, widget.category!.id, {
           'name': name,
           'icon': _icon,
-          'color': widget.category!.color,
+          'color': iconColorToHex(_color),
           'isActive': true,
         });
       }
@@ -824,7 +846,15 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
             ),
             _TypeToggle(
               value: _type,
-              onChanged: (value) => setState(() => _type = value),
+              onChanged: (value) => setState(() {
+                _type = value;
+                if (!_iconManuallySelected) {
+                  _icon = AppIcons.defaultForCategory(
+                    _nameController.text,
+                    type: _type,
+                  );
+                }
+              }),
             ),
             const SizedBox(height: 14),
             Text(
@@ -834,6 +864,13 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
             const SizedBox(height: 5),
             TextField(
               controller: _nameController,
+              onChanged: (value) {
+                if (!_iconManuallySelected) {
+                  setState(() {
+                    _icon = AppIcons.defaultForCategory(value, type: _type);
+                  });
+                }
+              },
               decoration: const InputDecoration(
                 hintText: 'e.g., Food & Dining',
                 prefixIcon: Icon(Icons.restaurant_menu),
@@ -841,20 +878,20 @@ class _CategoryEditorDialogState extends State<_CategoryEditorDialog> {
               ),
             ),
             const SizedBox(height: 14),
-            Text('Icon', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: _iconChoices
-                  .map(
-                    (item) => _IconChoice(
-                      icon: item,
-                      selected: item == _icon,
-                      onTap: () => setState(() => _icon = item),
-                    ),
-                  )
-                  .toList(),
+            IconPickerField(
+              label: 'Icon',
+              iconKey: _icon,
+              color: _color,
+              onChanged: (value) => setState(() {
+                _icon = value;
+                _iconManuallySelected = true;
+              }),
+            ),
+            const SizedBox(height: 14),
+            IconColorPicker(
+              label: 'Color',
+              color: _color,
+              onChanged: (value) => setState(() => _color = value),
             ),
             const SizedBox(height: 18),
             Row(
@@ -897,12 +934,14 @@ class _SubcategoryEditorDialog extends StatefulWidget {
     required this.subcategory,
     required this.onSaved,
     this.parentCategoryName,
+    this.parentCategoryColor,
   });
   final String accountId;
   final String categoryId;
   final ManagedSubcategory? subcategory;
   final Future<void> Function() onSaved;
   final String? parentCategoryName;
+  final String? parentCategoryColor;
 
   @override
   State<_SubcategoryEditorDialog> createState() =>
@@ -912,6 +951,8 @@ class _SubcategoryEditorDialog extends StatefulWidget {
 class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
   late final TextEditingController _nameController;
   late String _icon;
+  late Color _color;
+  bool _iconManuallySelected = false;
   bool _isSaving = false;
 
   @override
@@ -920,7 +961,13 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
     _nameController = TextEditingController(
       text: widget.subcategory?.name ?? '',
     );
-    _icon = widget.subcategory?.icon ?? 'coffee';
+    _icon = widget.subcategory == null
+        ? AppIcons.defaultForSubcategory('')
+        : AppIcons.canonicalKey(widget.subcategory!.icon);
+    _color = widget.subcategory == null
+        ? _parseColor(widget.parentCategoryColor ?? '#00BFA6')
+        : _parseColor(widget.subcategory!.color);
+    _iconManuallySelected = widget.subcategory != null;
   }
 
   @override
@@ -937,7 +984,7 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
       final payload = {
         'name': name,
         'icon': _icon,
-        'color': widget.subcategory?.color ?? '#00BFA6',
+        'color': iconColorToHex(_color),
       };
       if (widget.subcategory == null) {
         await CategoryService.instance.createSubcategory(
@@ -1005,6 +1052,11 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
             const SizedBox(height: 5),
             TextField(
               controller: _nameController,
+              onChanged: (value) {
+                if (!_iconManuallySelected) {
+                  setState(() => _icon = AppIcons.defaultForSubcategory(value));
+                }
+              },
               decoration: const InputDecoration(
                 hintText: 'e.g., Groceries',
                 prefixIcon: Icon(Icons.local_cafe_outlined),
@@ -1012,20 +1064,20 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
               ),
             ),
             const SizedBox(height: 14),
-            Text('Icon', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: _subcategoryIconChoices
-                  .map(
-                    (item) => _IconChoice(
-                      icon: item,
-                      selected: item == _icon,
-                      onTap: () => setState(() => _icon = item),
-                    ),
-                  )
-                  .toList(),
+            IconPickerField(
+              label: 'Icon',
+              iconKey: _icon,
+              color: _color,
+              onChanged: (value) => setState(() {
+                _icon = value;
+                _iconManuallySelected = true;
+              }),
+            ),
+            const SizedBox(height: 14),
+            IconColorPicker(
+              label: 'Color',
+              color: _color,
+              onChanged: (value) => setState(() => _color = value),
             ),
             const SizedBox(height: 18),
             Row(
@@ -1065,46 +1117,6 @@ class _SubcategoryEditorDialogState extends State<_SubcategoryEditorDialog> {
   );
 }
 
-class _IconChoice extends StatelessWidget {
-  const _IconChoice({
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-  final String icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(10),
-    child: Container(
-      width: 38,
-      height: 38,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: selected
-            ? AppTheme.primaryFor(context).withValues(alpha: .18)
-            : AppTheme.cardFor(context),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: selected
-              ? AppTheme.primaryFor(context)
-              : AppTheme.borderFor(context),
-        ),
-      ),
-      child: Icon(
-        _iconFor(icon),
-        color: selected
-            ? AppTheme.primaryFor(context)
-            : AppTheme.textSecondaryFor(context),
-        size: 21,
-      ),
-    ),
-  );
-}
-
 class _CategoryIcon extends StatelessWidget {
   const _CategoryIcon({required this.icon, this.color});
   final String icon;
@@ -1113,15 +1125,14 @@ class _CategoryIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = color ?? AppTheme.primaryFor(context);
-    return Container(
-      width: 42,
-      height: 42,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: tint.withValues(alpha: AppTheme.isDark(context) ? .18 : .14),
-        borderRadius: BorderRadius.circular(12),
+    return AppIcon(
+      iconKey: icon,
+      size: 23,
+      color: tint,
+      containerSize: 42,
+      containerColor: tint.withValues(
+        alpha: AppTheme.isDark(context) ? .18 : .14,
       ),
-      child: Icon(_iconFor(icon), color: tint, size: 23),
     );
   }
 }
@@ -1165,40 +1176,6 @@ class _EmptyCard extends StatelessWidget {
     ),
   );
 }
-
-const _iconChoices = <String>[
-  'food',
-  'transport',
-  'home',
-  'utilities',
-  'health',
-  'groceries',
-  'bills',
-  'salary',
-];
-const _subcategoryIconChoices = <String>[
-  'groceries',
-  'coffee',
-  'food',
-  'transport',
-  'bills',
-  'health',
-];
-
-IconData _iconFor(String value) => switch (value) {
-  'food' || 'restaurant' => Icons.restaurant_menu,
-  'groceries' => Icons.shopping_cart_outlined,
-  'transport' || 'car' => Icons.directions_car_outlined,
-  'home' => Icons.home_outlined,
-  'utilities' || 'electricity' => Icons.bolt_outlined,
-  'health' => Icons.favorite_border,
-  'bills' => Icons.receipt_long_outlined,
-  'salary' || 'payments' => Icons.payments_outlined,
-  'coffee' => Icons.local_cafe_outlined,
-  'layers' => Icons.layers_outlined,
-  'other' => Icons.more_horiz,
-  _ => Icons.category_outlined,
-};
 
 Color _parseColor(String value) {
   final parsed = int.tryParse(value.replaceFirst('#', ''), radix: 16);

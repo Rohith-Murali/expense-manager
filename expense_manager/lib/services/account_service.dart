@@ -1,3 +1,4 @@
+import '../core/icons/app_icons.dart';
 import 'auth_service.dart';
 
 class ManagedAccount {
@@ -38,6 +39,7 @@ class ManagedAccount {
     if (id is! String || name is! String || type is! String) {
       throw const FormatException('An account has incomplete details.');
     }
+    final rawIcon = json['icon'];
 
     return ManagedAccount(
       id: id,
@@ -48,7 +50,9 @@ class ManagedAccount {
       currency: json['currency'] as String? ?? 'INR',
       color: json['color'] as String? ?? '#14B8A6',
       description: json['description'] as String? ?? '',
-      icon: json['icon'] as String? ?? 'wallet',
+      icon: rawIcon is String && rawIcon.trim().isNotEmpty
+          ? rawIcon
+          : AppIcons.defaultForAccountType(type),
       isArchived: json['isArchived'] as bool? ?? false,
       creditLimit: _optionalNumber(json['creditLimit']),
       statementClosingDay: _optionalInt(json['statementClosingDay']),

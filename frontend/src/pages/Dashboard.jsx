@@ -20,7 +20,7 @@ import api from '../services/api';
 import accountService from '../services/accountService';
 import budgetService from '../services/budgetService';
 import { getEntries, getGoals } from '../services/savingsService';
-import { getTransactions } from '../services/transactionService';
+import { getTransactionStats, getTransactions } from '../services/transactionService';
 import TransactionCard from '../components/TransactionCard';
 import CreditCardPanel from '../components/accounts/CreditCardPanel';
 import Layout from '../components/layout/Layout';
@@ -133,14 +133,6 @@ const Dashboard = () => {
       const cycleRanges = creditCards
         .map((card) => ({ card, cycle: getCurrentCreditCardCycle(card) }))
         .filter(({ cycle }) => cycle);
-      const cycleStart = cycleRanges.reduce(
-        (earliest, { cycle }) => (cycle.startDate < earliest ? cycle.startDate : earliest),
-        cycleRanges[0]?.cycle.startDate,
-      );
-      const cycleEnd = cycleRanges.reduce(
-        (latest, { cycle }) => (cycle.endDate > latest ? cycle.endDate : latest),
-        cycleRanges[0]?.cycle.endDate,
-      );
       setAccount(loadedAccount);
       setTransactions(transactionsRes.data || []);
       setStats(statsRes.data || {});
@@ -170,7 +162,14 @@ const Dashboard = () => {
             },
           })
           .then((response) => response.data),
-        getTransactions(accountId, { isRecurring: true, limit: 5 }),
+        Promise.allSettled(
+          cycleRanges.map(({ card, cycle }) =>
+            getTransactionStats(card._id, {
+              startDate: cycle.startDate.toISOString(),
+              endDate: cycle.endDate.toISOString(),
+            }),
+          ),
+        ),
         getEntries(),
         getGoals({ status: 'active' }),
         loadedAccount.type === 'CREDIT_CARD'
@@ -194,36 +193,24 @@ const Dashboard = () => {
         warnings.push('Month-to-date spending is unavailable.');
       }
 
-      if (cycleTransactionsResult.status === 'fulfilled') {
-        const cycleTransactions = Array.isArray(cycleTransactionsResult.value)
-          ? cycleTransactionsResult.value
-          : cycleTransactionsResult.value?.data || [];
-        setCreditCardCycleExpenses(
-          cycleRanges.map(({ card, cycle }) => ({
+      const cycleExpenses = cycleRanges.flatMap(({ card, cycle }, index) => {
+        const result = cycleTransactionsResult.value[index];
+        if (result.status === 'rejected') {
+          logger.error(`Error loading cycle expenses for credit card ${card._id}:`, result.reason);
+          warnings.push(`Cycle spending for ${card.name} is unavailable.`);
+          return [];
+        }
+
+        const cardStats = unwrapResponseData(result.value);
+        return [
+          {
             ...card,
             cycle,
-            total: cycleTransactions
-              .filter((transaction) => {
-                const transactionCardId =
-                  transaction.creditCardAccountId?._id || transaction.creditCardAccountId;
-                const isCardTransaction = String(transactionCardId) === String(card._id);
-                const isCurrentCardMirror =
-                  loadedAccount.type === 'CREDIT_CARD' &&
-                  String(loadedAccount._id) === String(card._id) &&
-                  transaction.isCreditCardPurchaseMirror;
-                return transaction.type === 'expense' && (isCardTransaction || isCurrentCardMirror);
-              })
-              .reduce(
-                (total, transaction) =>
-                  total + Number(transaction.personalShare ?? transaction.amount ?? 0),
-                0,
-              ),
-          })),
-        );
-      } else {
-        logger.error('Error loading credit-card cycle expenses:', cycleTransactionsResult.reason);
-        warnings.push('Credit-card cycle expenses are unavailable.');
-      }
+            total: Number(cardStats?.expense?.total || 0),
+          },
+        ];
+      });
+      setCreditCardCycleExpenses(cycleExpenses);
 
       if (entriesResult.status === 'fulfilled' && goalsResult.status === 'fulfilled') {
         const entries = unwrapResponseData(entriesResult.value);

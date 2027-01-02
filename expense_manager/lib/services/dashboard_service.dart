@@ -54,6 +54,8 @@ class AccountTransaction {
     this.subcategory,
     this.subcategoryId,
     this.subcategoryIcon,
+    this.creditCardAccountId,
+    this.isCreditCardPurchaseMirror = false,
     this.paymentType,
     this.paymentTypeIcon,
     this.paymentTypeColor,
@@ -72,6 +74,8 @@ class AccountTransaction {
   final String? subcategory;
   final String? subcategoryId;
   final String? subcategoryIcon;
+  final String? creditCardAccountId;
+  final bool isCreditCardPurchaseMirror;
   final String? paymentType;
   final String? paymentTypeIcon;
   final String? paymentTypeColor;
@@ -238,7 +242,15 @@ class DashboardService {
       final rawSubcategory = transaction['subcategoryId'];
       final rawPaymentType = transaction['paymentTypeId'];
       final rawCreditCardAccount = transaction['creditCardAccountId'];
-      final hasCreditCardAccount = rawCreditCardAccount is Map;
+      final creditCardAccount = rawCreditCardAccount is Map
+          ? _map(rawCreditCardAccount, 'Transaction credit card account')
+          : null;
+      final creditCardAccountId = creditCardAccount?['_id'] is String
+          ? creditCardAccount!['_id'] as String
+          : rawCreditCardAccount is String
+          ? rawCreditCardAccount
+          : null;
+      final hasCreditCardAccount = creditCardAccountId != null;
       final category = rawCategory is Map
           ? _map(rawCategory, 'Transaction category')
           : null;
@@ -285,6 +297,9 @@ class DashboardService {
         subcategoryIcon: subcategory?['icon'] is String
             ? subcategory!['icon'] as String
             : null,
+        creditCardAccountId: creditCardAccountId,
+        isCreditCardPurchaseMirror:
+            transaction['isCreditCardPurchaseMirror'] == true,
         paymentType: paymentType?['name'] is String
             ? paymentType!['name'] as String
             : hasCreditCardAccount
@@ -336,6 +351,7 @@ class DashboardService {
   }
 
   Future<CreditCardCycleSpending> loadCreditCardCycleSpending({
+    required String accountId,
     DateTime? referenceDate,
   }) async {
     final rawAccounts = await AuthService.instance.getData(
@@ -369,44 +385,46 @@ class DashboardService {
       ));
     }
 
-    final results =
-        await Future.wait<({CreditCardCycleExpense? expense, String? warning})>(
-          cycleAccounts.map((card) async {
-            try {
-              final summary = await loadAccountTransactionSummary(
-                card.id,
-                startDate: card.start,
-                endDate: card.end,
-              );
-              return (
-                expense: CreditCardCycleExpense(
-                  accountId: card.id,
-                  name: card.name,
-                  cycleStartDate: card.start,
-                  cycleEndDate: card.end,
-                  amount: summary.expenses,
-                ),
-                warning: null,
-              );
-            } on Exception catch (error) {
-              return (
-                expense: null,
-                warning:
-                    'Cycle spending for ${card.name} is unavailable. $error',
-              );
-            }
-          }),
-        );
+    if (cycleAccounts.isEmpty) {
+      return const CreditCardCycleSpending(expenses: [], warnings: []);
+    }
+
+    final transactions = await loadAccountTransactions(
+      accountId,
+      startDate: cycleAccounts
+          .map((card) => card.start)
+          .reduce((a, b) => a.isBefore(b) ? a : b),
+      endDate: cycleAccounts
+          .map((card) => card.end)
+          .reduce((a, b) => a.isAfter(b) ? a : b),
+      limit: 1000,
+    );
 
     return CreditCardCycleSpending(
       expenses: [
-        for (final result in results)
-          if (result.expense != null) result.expense!,
+        for (final card in cycleAccounts)
+          CreditCardCycleExpense(
+            accountId: card.id,
+            name: card.name,
+            cycleStartDate: card.start,
+            cycleEndDate: card.end,
+            amount: transactions
+                .where(
+                  (transaction) =>
+                      transaction.type == 'expense' &&
+                      !transaction.isCreditCardPurchaseMirror &&
+                      transaction.creditCardAccountId == card.id &&
+                      transaction.date != null &&
+                      !transaction.date!.isBefore(card.start) &&
+                      !transaction.date!.isAfter(card.end),
+                )
+                .fold<double>(
+                  0,
+                  (total, transaction) => total + transaction.amount,
+                ),
+          ),
       ],
-      warnings: [
-        for (final result in results)
-          if (result.warning != null) result.warning!,
-      ],
+      warnings: const [],
     );
   }
 

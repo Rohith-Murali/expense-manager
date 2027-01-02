@@ -408,18 +408,21 @@ void main() {
               ],
             );
           },
-          loadCreditCardCycleSpending: () async => CreditCardCycleSpending(
-            expenses: [
-              CreditCardCycleExpense(
-                accountId: 'credit-card-1',
-                name: 'Simply Save',
-                cycleStartDate: DateTime.utc(2026, 12, 8),
-                cycleEndDate: DateTime.utc(2027, 1, 7),
-                amount: 450,
-              ),
-            ],
-            warnings: const [],
-          ),
+          loadCreditCardCycleSpending: (accountId) async {
+            expect(accountId, account.id);
+            return CreditCardCycleSpending(
+              expenses: [
+                CreditCardCycleExpense(
+                  accountId: 'credit-card-1',
+                  name: 'Simply Save',
+                  cycleStartDate: DateTime.utc(2026, 12, 8),
+                  cycleEndDate: DateTime.utc(2027, 1, 7),
+                  amount: 450,
+                ),
+              ],
+              warnings: const [],
+            );
+          },
           loadAccountBalance: (_) async => account.balance,
           transactionRepository: _FakeTransactionDetailRepository(),
         ),
@@ -620,7 +623,8 @@ void main() {
               budgetLoads++;
               return const BudgetSnapshot(monthlyAmount: 0, categories: []);
             },
-            loadCreditCardCycleSpending: () async {
+            loadCreditCardCycleSpending: (accountId) async {
+              expect(accountId, account.id);
               cardCycleLoads++;
               return CreditCardCycleSpending(
                 expenses: [

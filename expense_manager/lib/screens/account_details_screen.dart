@@ -49,7 +49,8 @@ class AccountDetailsScreen extends StatefulWidget {
     DateTime period,
   )?
   loadBudgetSnapshot;
-  final Future<CreditCardCycleSpending> Function()? loadCreditCardCycleSpending;
+  final Future<CreditCardCycleSpending> Function(String accountId)?
+  loadCreditCardCycleSpending;
   final Future<double> Function(String accountId)? loadAccountBalance;
   final TransactionDetailRepository? transactionRepository;
   final Widget Function(Widget child)? appLayoutBuilder;
@@ -182,8 +183,10 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
     });
     try {
       final spending = widget.loadCreditCardCycleSpending != null
-          ? await widget.loadCreditCardCycleSpending!()
-          : await DashboardService.instance.loadCreditCardCycleSpending();
+          ? await widget.loadCreditCardCycleSpending!(widget.account.id)
+          : await DashboardService.instance.loadCreditCardCycleSpending(
+              accountId: widget.account.id,
+            );
       if (!mounted) return;
       setState(() {
         _creditCardCycleSpending = spending;
@@ -388,7 +391,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
                       ),
                     ),
                     Text(
-                      'Current billing cycle by card',
+                      'Expenses from this account by card',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: _mutedColor(context),
                         fontSize: 11,
@@ -440,8 +443,8 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
             ),
           const SizedBox(height: 8),
           Text(
-            'Includes expenses charged to each card between the day after the '
-            'previous closing date and the current closing date.',
+            'Shows expenses from this account charged to each card during its '
+            'current billing cycle.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: _mutedColor(context),
               fontSize: 10,

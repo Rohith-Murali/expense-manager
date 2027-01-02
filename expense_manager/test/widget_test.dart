@@ -419,6 +419,7 @@ void main() {
             ],
             warnings: const [],
           ),
+          loadAccountBalance: (_) async => account.balance,
           transactionRepository: _FakeTransactionDetailRepository(),
         ),
       ),
@@ -578,6 +579,100 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('creating a transaction refreshes account and card summaries', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    const account = DashboardAccount(
+      id: 'account-1',
+      name: 'Everyday account',
+      type: 'BANK',
+      balance: 1000,
+    );
+    final repository = _FakeTransactionDetailRepository();
+    var transactionLoads = 0;
+    var summaryLoads = 0;
+    var budgetLoads = 0;
+    var cardCycleLoads = 0;
+    var balanceLoads = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: AccountDetailsScreen(
+            account: account,
+            onBack: () {},
+            onNavigate: (_) {},
+            transactionRepository: repository,
+            loadTransactions:
+                (_, {DateTime? startDate, DateTime? endDate}) async {
+                  transactionLoads++;
+                  return [];
+                },
+            loadSummary: (_, {required startDate, required endDate}) async {
+              summaryLoads++;
+              return const AccountTransactionSummary(income: 0, expenses: 50);
+            },
+            loadBudgetSnapshot: (_, _) async {
+              budgetLoads++;
+              return const BudgetSnapshot(monthlyAmount: 0, categories: []);
+            },
+            loadCreditCardCycleSpending: () async {
+              cardCycleLoads++;
+              return CreditCardCycleSpending(
+                expenses: [
+                  CreditCardCycleExpense(
+                    accountId: 'credit-card-1',
+                    name: 'Everyday Card',
+                    cycleStartDate: DateTime(2026, 12, 1),
+                    cycleEndDate: DateTime(2026, 12, 31),
+                    amount: cardCycleLoads == 1 ? 450 : 500,
+                  ),
+                ],
+                warnings: const [],
+              );
+            },
+            loadAccountBalance: (_) async {
+              balanceLoads++;
+              return balanceLoads == 1 ? 1000 : 950;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Quick add transaction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Food'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose payment type'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('UPI'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.calculate_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '50');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Create transaction'));
+    await tester.tap(find.text('Create transaction'));
+    await tester.pumpAndSettle();
+
+    expect(repository.createdTransaction, isNotNull);
+    expect(transactionLoads, 2);
+    expect(summaryLoads, 2);
+    expect(budgetLoads, 2);
+    expect(cardCycleLoads, 2);
+    expect(balanceLoads, 2);
+    expect(find.text('₹950.00'), findsOneWidget);
+    expect(find.text('₹500.00'), findsOneWidget);
+  });
+
   testWidgets('all transactions search and filters apply to loaded rows', (
     tester,
   ) async {
@@ -643,6 +738,7 @@ void main() {
     );
     expect(tester.getSize(transactionsSearch).height, lessThan(56));
     expect(find.text('3 transactions found'), findsOneWidget);
+    expect(find.text('January 2025'), findsOneWidget);
     expect(find.text('Thursday, 2 Jan 2025'), findsOneWidget);
     expect(find.text('Wednesday, 1 Jan 2025'), findsOneWidget);
     expect(find.byType(Divider), findsNWidgets(2));

@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/account_service.dart';
 import '../services/budget_service.dart';
 import '../services/dashboard_service.dart';
 import '../services/transaction_detail_service.dart';
@@ -20,6 +21,7 @@ class AccountDetailsScreen extends StatefulWidget {
     this.loadSummary,
     this.loadBudgetSnapshot,
     this.loadCreditCardCycleSpending,
+    this.loadAccountBalance,
     this.transactionRepository,
     this.appLayoutBuilder,
     super.key,
@@ -46,6 +48,7 @@ class AccountDetailsScreen extends StatefulWidget {
   )?
   loadBudgetSnapshot;
   final Future<CreditCardCycleSpending> Function()? loadCreditCardCycleSpending;
+  final Future<double> Function(String accountId)? loadAccountBalance;
   final TransactionDetailRepository? transactionRepository;
   final Widget Function(Widget child)? appLayoutBuilder;
 
@@ -66,16 +69,20 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
   bool _isSummaryLoading = true;
   bool _isBudgetLoading = true;
   bool _isCreditCardCycleLoading = true;
+  late double _accountBalance;
   _AccountPeriod _period = _AccountPeriod.monthly;
   DateTime _periodDate = DateTime.now();
+  String? _accountBalanceError;
 
   @override
   void initState() {
     super.initState();
+    _accountBalance = widget.account.balance;
     _loadTransactions();
     _loadSummary();
     _loadBudgetSnapshot();
     _loadCreditCardCycleSpending();
+    _loadAccountBalance();
   }
 
   Future<void> _loadBudgetSnapshot() async {
@@ -190,6 +197,42 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
     }
   }
 
+  Future<void> _loadAccountBalance() async {
+    setState(() => _accountBalanceError = null);
+    try {
+      final balance = widget.loadAccountBalance != null
+          ? await widget.loadAccountBalance!(widget.account.id)
+          : await _fetchAccountBalance();
+      if (!mounted) return;
+      setState(() => _accountBalance = balance);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _accountBalanceError = error.toString());
+    }
+  }
+
+  Future<double> _fetchAccountBalance() async {
+    final accounts = await AccountService.instance.loadAccounts(
+      includeArchived: false,
+    );
+    for (final account in accounts) {
+      if (account.id == widget.account.id) return account.balance;
+    }
+    throw FormatException(
+      'Account ${widget.account.id} was not returned while refreshing its balance.',
+    );
+  }
+
+  Future<void> _refreshAfterTransactionChange() async {
+    await Future.wait([
+      _loadTransactions(),
+      _loadSummary(),
+      _loadBudgetSnapshot(),
+      _loadCreditCardCycleSpending(),
+      _loadAccountBalance(),
+    ]);
+  }
+
   DateTimeRange get _periodRange {
     switch (_period) {
       case _AccountPeriod.weekly:
@@ -297,8 +340,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
       ),
     );
     if (updated == true && mounted) {
-      _loadTransactions();
-      _loadSummary();
+      await _refreshAfterTransactionChange();
     }
   }
 
@@ -484,8 +526,7 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
       ),
     );
     if (created == true && mounted) {
-      _loadTransactions();
-      _loadSummary();
+      await _refreshAfterTransactionChange();
     }
   }
 
@@ -637,8 +678,19 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
               const SizedBox(height: 14),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _CurrentBalanceCard(balance: account.balance),
+                child: _CurrentBalanceCard(balance: _accountBalance),
               ),
+              if (_accountBalanceError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: _TransactionMessage(
+                    message:
+                        'Could not refresh current balance. '
+                        '$_accountBalanceError',
+                    actionLabel: 'Retry',
+                    onAction: _loadAccountBalance,
+                  ),
+                ),
               if (account.type == 'SAVINGS') ...[
                 const SizedBox(height: 12),
                 Padding(

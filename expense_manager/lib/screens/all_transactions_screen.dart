@@ -213,6 +213,29 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     return DateFormat('EEEE, d MMM yyyy').format(date);
   }
 
+  Widget _monthBubble(BuildContext context, DateTime month) {
+    final color = AppTheme.primaryFor(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .10),
+            border: Border.all(color: color.withValues(alpha: .24)),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            DateFormat('MMMM yyyy').format(month),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: color, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+    );
+  }
+
   int get _activeFilterCount => [
     _typeFilter,
     _categoryFilter,
@@ -563,12 +586,38 @@ class _AllTransactionsScreenState extends State<AllTransactionsScreen> {
     final groups = _groupTransactions(transactions);
     final transactionRows = <Widget>[];
     var rowIndex = 0;
+    DateTime? previousMonth;
 
     for (var groupIndex = 0; groupIndex < groups.length; groupIndex++) {
       final group = groups[groupIndex];
+      final date = group.key;
+      final month = date == null ? null : DateTime(date.year, date.month);
+      final isNewMonth =
+          month != null &&
+          (previousMonth == null ||
+              month.year != previousMonth.year ||
+              month.month != previousMonth.month);
+      if (month != null && isNewMonth) {
+        transactionRows.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, groupIndex == 0 ? 8 : 14, 16, 2),
+            child: _monthBubble(context, month),
+          ),
+        );
+        previousMonth = month;
+      }
       transactionRows.add(
         Padding(
-          padding: EdgeInsets.fromLTRB(16, groupIndex == 0 ? 8 : 14, 16, 5),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            isNewMonth
+                ? 3
+                : groupIndex == 0
+                ? 8
+                : 14,
+            16,
+            5,
+          ),
           child: Text(
             _dateHeading(group.key),
             style: theme.textTheme.labelLarge?.copyWith(
